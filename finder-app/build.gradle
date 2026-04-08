@@ -1,0 +1,11 @@
+dependencies {
+    implementation project(':finder-domain')
+    implementation project(':finder-external')
+
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+}
+
+// 이 모듈만 실행 가능한 JAR(bootJar)를 생성합니다.
+bootJar { enabled = true }
+jar { enabled = false }

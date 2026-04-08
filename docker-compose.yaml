@@ -1,0 +1,18 @@
+services:
+  finders-db:
+    image: ankane/pgvector:latest # pgvector가 내장된 최적화 이미지
+    container_name: finders-db
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: finders_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password # todo: 초기 개발용. 운영 시엔 보안 관리가 필요
+    volumes:
+      - ./postgres_data:/var/lib/postgresql/data # 컨테이너가 꺼져도 데이터가 보존되도록 마운트
+    networks:
+      - finders-network
+
+networks:
+  finders-network:
+    driver: bridge

@@ -1,0 +1,22 @@
+spring:
+  datasource:
+    # todo: 로컬 개발용 설정으로 먼저 잡음. 실제 환경에서는 환경 변수(env)를 통해 관리 필요
+    url: jdbc:postgresql://localhost:5432/finders_db
+    username: ${POSTGRES_USER:postgres}
+    password: ${POSTGRES_PASSWORD:password}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update # todo: 운영 환경에서는 반드시 validate나 none으로
+    properties:
+      hibernate:
+        format_sql: true # [How] SQL을 보기 좋게 포맷팅합니다.
+        show_sql: true   # [How] 실행되는 SQL을 콘솔에 출력합니다.
+        dialect: org.hibernate.dialect.PostgreSQLDialect # PostgreSQL 특화 기능을 사용합니다.
+    open-in-view: false # [Insight] OSIV를 꺼서 커넥션 고갈 문제를 방지하는 것이 '완전무결'한 지향점입니다.
+
+logging:
+  level:
+    org.hibernate.SQL: debug
+    org.hibernate.type.descriptor.sql.BasicBinder: trace # SQL 파라미터 바인딩 확인용

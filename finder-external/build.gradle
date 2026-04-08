@@ -1,0 +1,8 @@
+dependencies {
+    implementation project(':finder-common')
+    implementation 'org.springframework.boot:spring-boot-starter-web' // 외부 API 호출용
+    implementation 'org.springframework.boot:spring-boot-starter-mail' // 건대 메일 인증용
+}
+
+bootJar { enabled = false }
+jar { enabled = true }
