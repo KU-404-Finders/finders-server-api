@@ -12,6 +12,13 @@ services:
       - ./postgres_data:/var/lib/postgresql/data # 컨테이너가 꺼져도 데이터가 보존되도록 마운트
     networks:
       - finders-network
+  finders-redis:
+    image: redis:alpine
+    container_name: finders-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - finders-network
 
 networks:
   finders-network:

@@ -11,12 +11,25 @@ spring:
       ddl-auto: update # todo: 운영 환경에서는 반드시 validate나 none으로
     properties:
       hibernate:
-        format_sql: true # [How] SQL을 보기 좋게 포맷팅합니다.
-        show_sql: true   # [How] 실행되는 SQL을 콘솔에 출력합니다.
+        format_sql: true # SQL을 보기 좋게 포맷팅합니다.
+        show_sql: true   # 실행되는 SQL을 콘솔에 출력합니다.
         dialect: org.hibernate.dialect.PostgreSQLDialect # PostgreSQL 특화 기능을 사용합니다.
-    open-in-view: false # [Insight] OSIV를 꺼서 커넥션 고갈 문제를 방지하는 것이 '완전무결'한 지향점입니다.
+    open-in-view: false # OSIV를 꺼서 커넥션 고갈 문제를 방지하는 것이 '완전무결'한 지향점입니다.
+
+  mail:
+    host: smtp.gmail.com
+    port: 587
+    username: ${MAIL_USERNAME} # 404 Finders 팀 구글메일
+    password: ${MAIL_PASSWORD} # 구글 앱 비밀번호 (16자리)
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true # 보안 연결(TLS)을 필수적으로 사용합니다.
 
 logging:
   level:
     org.hibernate.SQL: debug
     org.hibernate.type.descriptor.sql.BasicBinder: trace # SQL 파라미터 바인딩 확인용
+    org.springframework.security: DEBUG

@@ -1,7 +1,14 @@
 dependencies {
     implementation project(':finder-common')
-    implementation 'org.springframework.boot:spring-boot-starter-web' // 외부 API 호출용
-    implementation 'org.springframework.boot:spring-boot-starter-mail' // 건대 메일 인증용
+
+    // Redis: 인증번호 6자리를 짧은 시간(TTL) 동안 보관하는 휘발성 메모리로 사용합니다.
+    implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+
+    // Mail: 건국대학교 메일 계정으로 인증 메일을 발송하는 SMTP 클라이언트로 사용합니다.
+    implementation 'org.springframework.boot:spring-boot-starter-mail'
+
+    // Web: AI 모듈(Python 서버)에 이미지 분석 및 벡터 생성을 요청하기 위한 HTTP 클라이언트로 사용합니다.
+    implementation 'org.springframework.boot:spring-boot-starter-web'
 }
 
 bootJar { enabled = false }
