@@ -1,0 +1,61 @@
+package com.finders.external.email.service;
+
+import jakarta.mail.MessagingException;
+import jakarta.mail.internet.MimeMessage;
+import lombok.RequiredArgsConstructor;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.stereotype.Service;
+
+import java.util.Random;
+
+@Service
+@RequiredArgsConstructor
+public class EmailService {
+
+    private final JavaMailSender mailSender;
+
+    /**
+     * 6자리의 숫자 난수를 생성합니다.
+     */
+    public String generateAuthCode() {
+        Random random = new Random();
+        StringBuilder code = new StringBuilder();
+        for (int i = 0; i < 6; i++) {
+            code.append(random.nextInt(10));
+        }
+        return code.toString();
+    }
+
+    /**
+     * HTML 형식의 메일을 보내기 위해 MimeMessage를 사용합니다.
+     * @param toAddress 수신자 (건국대 이메일)
+     * @param authCode 생성된 6자리 코드
+     */
+    public void sendEmail(String toAddress, String authCode) {
+        MimeMessage message = mailSender.createMimeMessage();
+        try {
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            helper.setTo(toAddress);
+            helper.setSubject("[찾을건대] 회원가입 인증번호 안내");
+
+            // 초기 단계이므로 간단한 HTML 문자열로 처리. Thymeleaf 말고
+            String content = "<div style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #ddd; padding: 20px; border-radius: 10px;'>" +
+                    "<h2 style='color: #2D3E50;'>안녕하세요, <span style='color: #2196F3;'>찾을건대</span>입니다.</h2>" +
+                    "<p style='font-size: 16px; color: #555;'>본인 확인을 위해 아래의 인증번호를 입력해 주세요.</p>" +
+                    "<div style='background-color: #f8f9fa; border: 1px solid #eee; padding: 20px; text-align: center; margin: 30px 0;'>" +
+                    "   <span style='font-size: 32px; font-weight: bold; letter-spacing: 5px; color: #2196F3;'>" + authCode + "</span>" +
+                    "</div>" +
+                    "<p style='font-size: 13px; color: #999;'>인증번호는 <strong>5분간</strong> 유효합니다. 만약 본인이 요청하지 않았다면 이 메일을 무시해 주세요.</p>" +
+                    "<hr style='border: 0; border-top: 1px solid #eee; margin: 20px 0;'>" +
+                    "<p style='font-size: 12px; color: #bbb;'>Team 404-Finders</p>" +
+                    "</div>";
+
+            helper.setText(content, true);
+            mailSender.send(message);
+        } catch (MessagingException e) { // 메일 발송 실패 에러
+            // todo: 나중에 전역 예외 처리기에서 다룰 커스텀 예외를 던지는 것이 좋음
+            throw new RuntimeException("메일 발송 중 오류가 발생했습니다.", e);
+        }
+    }
+}
