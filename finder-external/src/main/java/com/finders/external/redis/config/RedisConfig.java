@@ -11,6 +11,8 @@ import org.springframework.data.redis.serializer.StringRedisSerializer;
 @Configuration
 public class RedisConfig {
 
+    // todo: 나중에 배포할 때 AWS 시스템에 SPRING_DATA_REDIS_HOST 환경 변수를 설정해 두면 됨
+
     @Value("${spring.data.redis.host:localhost}")
     private String host;
 

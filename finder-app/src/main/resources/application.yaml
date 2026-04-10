@@ -26,7 +26,7 @@ spring:
         smtp:
           auth: true
           starttls:
-            enable: true # 보안 연결(TLS)을 필수적으로 사용합니다.
+            enable: true # 보안 연결(TLS)
 
 logging:
   level:

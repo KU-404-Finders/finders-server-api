@@ -50,5 +50,10 @@ public class EmailAuthService {
             return true;
         }
         return false;
+        /**
+         * todo:
+         * 현재는 TTL(5분)이 지나기 전까진 틀려도 무한히 인증코드 시도가 가능합니다.
+         * 추후 보안을 위해 최대 시도 횟수 제한을 둬서 개선 가능합니다.
+         */
     }
 }

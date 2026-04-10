@@ -6,11 +6,18 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
@@ -29,6 +36,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // 이메일 인증 관련 모든 경로 허용
                         .requestMatchers("/api/v1/auth/email/**").permitAll()
+                        .requestMatchers("/api/v1/auth/join").permitAll()
+                        .requestMatchers("/api/v1/auth/withdraw").permitAll()
                         .requestMatchers("/error").permitAll() // 에러 페이지 접근 허용
                         // todo: 그 외 모든 요청은 일단 차단 (나중에 하나씩 풀 예정)
                         .anyRequest().authenticated()

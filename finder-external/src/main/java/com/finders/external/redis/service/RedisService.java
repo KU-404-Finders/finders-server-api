@@ -1,7 +1,7 @@
 package com.finders.external.redis.service;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.RedisTemplate; // Spring Data Redis 라이브러리가 제공
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -26,7 +26,7 @@ public class RedisService {
     /**
      * 키를 통해 저장된 값을 조회합니다.
      * @param key 조회할 키
-     * @return 저장된 값 (없을 경우 null 반환)
+     * @return 저장된 값 (6자리 난수. 해당 key가 없을 경우 null 반환)
      */
     public String getValues(String key) {
         Object values = redisTemplate.opsForValue().get(key);

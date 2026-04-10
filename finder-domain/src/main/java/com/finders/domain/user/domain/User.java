@@ -23,13 +23,17 @@ public class User extends BaseTimeEntity {
     @Column(nullable = false)
     private String name;
 
+    @Column(nullable = false)
+    private String password;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private UserRole role;
 
     @Builder
-    public User(String email, String name, UserRole role) {
+    public User(String email, String password, String name, UserRole role) {
         this.email = email;
+        this.password = password;
         this.name = name;
         this.role = role;
     }
