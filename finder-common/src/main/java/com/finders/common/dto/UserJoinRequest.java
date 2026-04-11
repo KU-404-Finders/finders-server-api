@@ -6,10 +6,10 @@ import jakarta.validation.constraints.Pattern;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-// 이메일 인증 완료 후 회원가입 요청 바디
+// 발송된 이메일 인증번호는 회원가입 요청 시 함께 제출·검증됩니다.
 @Schema(
         name = "UserJoinRequest",
-        description = "이메일 인증을 마친 뒤 전송하는 회원가입 요청 바디입니다."
+        description = "회원가입 요청 바디입니다. 인증번호는 발송 API로 받은 값을 포함합니다."
 )
 @Getter
 @NoArgsConstructor
@@ -28,7 +28,7 @@ public class UserJoinRequest {
     private String email;
 
     @Schema(
-            description = "이메일 인증 API에서 발급·검증된 인증 코드입니다.",
+            description = "이메일로 발송된 인증 코드입니다. 회원가입 시 서버에서 일치 여부를 검증합니다.",
             example = "482913",
             requiredMode = Schema.RequiredMode.REQUIRED
     )

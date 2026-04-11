@@ -18,11 +18,6 @@ public final class ApiResponseOpenApiExamples {
     public static final String EMAIL_SEND_400 =
             "{\"success\":false,\"message\":\"요청을 처리할 수 없습니다.\"}";
 
-    public static final String EMAIL_VERIFY_200 =
-            "{\"success\":true,\"message\":\"인증에 성공하였습니다.\"}";
-    public static final String EMAIL_VERIFY_400 =
-            "{\"success\":false,\"message\":\"인증번호가 일치하지 않거나 만료되었습니다.\"}";
-
     public static final String WITHDRAW_200 =
             "{\"success\":true,\"message\":\"사용자 탈퇴 및 데이터 삭제가 완료되었습니다.\"}";
     public static final String WITHDRAW_400 =

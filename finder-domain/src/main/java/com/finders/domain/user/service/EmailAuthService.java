@@ -37,23 +37,4 @@ public class EmailAuthService {
          * 지금은 초기 단계이므로 직관적인 동기 방식으로 먼저 구현합니다.
          */
     }
-
-    /**
-     * 사용자가 입력한 코드와 Redis에 저장된 코드를 비교
-     */
-    public boolean verifyCode(String email, String code) {
-        String savedCode = redisService.getValues(email);
-
-        // 코드가 일치하면 성공 후 Redis에서 삭제 (1회성 인증)
-        if (code.equals(savedCode)) {
-            redisService.deleteValues(email);
-            return true;
-        }
-        return false;
-        /**
-         * todo:
-         * 현재는 TTL(5분)이 지나기 전까진 틀려도 무한히 인증코드 시도가 가능합니다.
-         * 추후 보안을 위해 최대 시도 횟수 제한을 둬서 개선 가능합니다.
-         */
-    }
 }
