@@ -33,3 +33,11 @@ logging:
     org.hibernate.SQL: debug
     org.hibernate.type.descriptor.sql.BasicBinder: trace # SQL 파라미터 바인딩 확인용
     org.springframework.security: DEBUG
+
+# Springdoc: OpenAPI 3.1, com.finders 스캔, UI 진입 /swagger-ui.html → /swagger-ui/index.html
+springdoc:
+  api-docs:
+    version: OPENAPI_3_1
+  packages-to-scan: com.finders
+  swagger-ui:
+    path: /swagger-ui.html

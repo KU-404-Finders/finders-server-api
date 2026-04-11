@@ -1,5 +1,6 @@
 package com.finders.app.common.exception;
 
+import com.finders.common.dto.ApiResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -8,22 +9,25 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import java.util.HashMap;
 import java.util.Map;
 
-@RestControllerAdvice // 모든 컨트롤러에서 발생하는 예외
+/** 컨트롤러 예외를 {@link ApiResponse} JSON으로 변환한다. */
+@RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    @ExceptionHandler(MethodArgumentNotValidException.class) // @Valid 검증 실패 시 발생하는 예외
-    public ResponseEntity<Map<String, String>> handleValidationExceptions(MethodArgumentNotValidException ex) {
+    /** {@code @Valid} 실패: 필드 오류 맵을 {@code errors}에 담는다. */
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiResponse<Void>> handleValidationExceptions(MethodArgumentNotValidException ex) {
         Map<String, String> errors = new HashMap<>();
         ex.getBindingResult().getFieldErrors().forEach(error ->
                 errors.put(error.getField(), error.getDefaultMessage())
         );
-        return ResponseEntity.badRequest().body(errors);
+        return ResponseEntity.badRequest()
+                .body(ApiResponse.<Void>fail("입력 값을 확인해 주세요.", errors));
     }
 
+    /** {@code IllegalArgumentException}, {@code IllegalStateException} 등 비즈니스 예외. */
     @ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class})
-    public ResponseEntity<Map<String, String>> handleBusinessExceptions(RuntimeException ex) {
-        Map<String, String> error = new HashMap<>();
-        error.put("message", ex.getMessage());
-        return ResponseEntity.badRequest().body(error); // 존재하지 않는 유저 삭제 시도 400 반환
+    public ResponseEntity<ApiResponse<Void>> handleBusinessExceptions(RuntimeException ex) {
+        return ResponseEntity.badRequest()
+                .body(ApiResponse.<Void>fail(ex.getMessage()));
     }
 }
