@@ -12,11 +12,11 @@ public class UserWithdrawalService {
     private final UserRepository userRepository;
 
     @Transactional
-    public void withdraw(String email) {
-        if (userRepository.findByEmail(email).isEmpty()) {
+    public void withdraw(String authenticatedEmail) {
+        if (userRepository.findByEmail(authenticatedEmail).isEmpty()) {
             throw new IllegalArgumentException("존재하지 않는 사용자입니다.");
         }
 
-        userRepository.deleteByEmail(email);
+        userRepository.deleteByEmail(authenticatedEmail);
     }
 }

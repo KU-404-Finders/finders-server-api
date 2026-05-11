@@ -29,8 +29,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             // 1. Request Header에서 JWT 토큰 추출
             String jwt = getJwtFromRequest(request);
 
-            // 2. 토큰이 존재하고 유효한지 검사
-            if (StringUtils.hasText(jwt) && jwtProvider.validateToken(jwt)) {
+            // 2. 토큰이 존재하고 유효하며 ACCESS 타입인지 검사
+            if (StringUtils.hasText(jwt)
+                    && jwtProvider.validateToken(jwt)
+                    && jwtProvider.isAccessToken(jwt)) {
                 // 3. 토큰에서 이메일 추출
                 String email = jwtProvider.getEmailFromToken(jwt);
 

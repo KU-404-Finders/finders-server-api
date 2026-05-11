@@ -12,6 +12,10 @@ import java.util.Date;
 @Component
 public class JwtProvider {
 
+    private static final String TOKEN_TYPE_CLAIM = "token_type";
+    private static final String ACCESS_TOKEN_TYPE = "ACCESS";
+    private static final String REFRESH_TOKEN_TYPE = "REFRESH";
+
     private final SecretKey secretKey;
     private final long accessTokenValidityInMilliseconds;
     private final long refreshTokenValidityInMilliseconds;
@@ -31,23 +35,24 @@ public class JwtProvider {
      * Access Token 생성
      */
     public String createAccessToken(String email) {
-        return createToken(email, accessTokenValidityInMilliseconds);
+        return createToken(email, accessTokenValidityInMilliseconds, ACCESS_TOKEN_TYPE);
     }
 
     /**
      * Refresh Token 생성
      */
     public String createRefreshToken(String email) {
-        return createToken(email, refreshTokenValidityInMilliseconds);
+        return createToken(email, refreshTokenValidityInMilliseconds, REFRESH_TOKEN_TYPE);
     }
 
     // 공통 토큰 생성 로직
-    private String createToken(String email, long validityInMilliseconds) {
+    private String createToken(String email, long validityInMilliseconds, String tokenType) {
         Date now = new Date();
         Date validity = new Date(now.getTime() + validityInMilliseconds);
 
         return Jwts.builder()
                 .subject(email) // 토큰의 주인(Subject)을 이메일로 설정
+                .claim(TOKEN_TYPE_CLAIM, tokenType)
                 .issuedAt(now)  // 발행 시간
                 .expiration(validity) // 만료 시간
                 .signWith(secretKey) // 위조 방지를 위해 Secret Key로 서명
@@ -65,6 +70,27 @@ public class JwtProvider {
                 .getPayload();
 
         return claims.getSubject();
+    }
+
+    public boolean isAccessToken(String token) {
+        return hasTokenType(token, ACCESS_TOKEN_TYPE);
+    }
+
+    public boolean isRefreshToken(String token) {
+        return hasTokenType(token, REFRESH_TOKEN_TYPE);
+    }
+
+    private boolean hasTokenType(String token, String expectedTokenType) {
+        try {
+            Claims claims = Jwts.parser()
+                    .verifyWith(secretKey)
+                    .build()
+                    .parseSignedClaims(token)
+                    .getPayload();
+            return expectedTokenType.equals(claims.get(TOKEN_TYPE_CLAIM, String.class));
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     /**

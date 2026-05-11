@@ -13,8 +13,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.core.Authentication;
 
 @Tag(name = "Auth", description = "회원가입·인증")
 @RestController
@@ -24,12 +24,10 @@ public class UserWithdrawalController {
 
     private final UserWithdrawalService userWithdrawalService;
 
-    /**
-     * todo:
-     * 현재는 테스트 편의를 위해 Query Parameter로 이메일을 받지만,
-     * 실제 서비스에서는 인증된 사용자의 정보를 세션/토큰에서 가져와야 합니다.
-     */
-    @Operation(summary = "회원 탈퇴")
+    @Operation(
+            summary = "회원 탈퇴",
+            description = "인증된 사용자가 본인 계정을 탈퇴합니다. 이메일은 JWT 인증 정보에서 추출합니다."
+    )
     @io.swagger.v3.oas.annotations.responses.ApiResponse(
             responseCode = "200",
             description = "탈퇴 완료",
@@ -53,7 +51,8 @@ public class UserWithdrawalController {
             )
     )
     @DeleteMapping("/withdraw")
-    public ResponseEntity<ApiResponse<Void>> withdraw(@RequestParam String email) {
+    public ResponseEntity<ApiResponse<Void>> withdraw(Authentication authentication) {
+        String email = authentication.getName();
         userWithdrawalService.withdraw(email);
         return ResponseEntity.ok(ApiResponse.success(null, "사용자 탈퇴 및 데이터 삭제가 완료되었습니다."));
     }

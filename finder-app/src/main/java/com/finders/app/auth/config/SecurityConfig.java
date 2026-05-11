@@ -43,8 +43,8 @@ public class SecurityConfig {
                         ).permitAll()
                         .requestMatchers("/api/v1/auth/email/**").permitAll()
                         .requestMatchers("/api/v1/auth/join").permitAll()
-                        .requestMatchers("/api/v1/auth/withdraw").permitAll()
                         .requestMatchers("/api/v1/auth/login").permitAll()
+                        .requestMatchers("/api/v1/auth/reissue").permitAll()
                         .requestMatchers("/error").permitAll()
                         // todo: 나머지 경로는 순차적으로 permit 조정
                         .anyRequest().authenticated()
