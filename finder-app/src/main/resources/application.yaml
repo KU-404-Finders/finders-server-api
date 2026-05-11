@@ -33,3 +33,17 @@ logging:
     org.hibernate.SQL: debug
     org.hibernate.type.descriptor.sql.BasicBinder: trace # SQL 파라미터 바인딩 확인용
     org.springframework.security: DEBUG
+
+# Springdoc: OpenAPI 3.1, com.finders 스캔, UI 진입 /swagger-ui.html → /swagger-ui/index.html
+springdoc:
+  api-docs:
+    version: OPENAPI_3_1
+  packages-to-scan: com.finders
+  swagger-ui:
+    path: /swagger-ui.html
+
+jwt:
+  # HMAC-SHA256 알고리즘을 사용하려면 Secret Key가 최소 32바이트(256비트) 이상이어야 함
+  secret: ${JWT_SECRET:default_secret_key_for_local_development_only_123456}
+  access-token-validity-in-seconds: 3600       # 1시간 (3600초)
+  refresh-token-validity-in-seconds: 1209600   # 14일 (1209600초)

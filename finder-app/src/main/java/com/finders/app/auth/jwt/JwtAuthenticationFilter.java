@@ -1,0 +1,65 @@
+package com.finders.app.auth.jwt;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
+import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
+import java.util.Collections;
+
+@Component
+@RequiredArgsConstructor
+public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
+    private final JwtProvider jwtProvider;
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
+            throws ServletException, IOException {
+
+        try {
+            // 1. Request Header에서 JWT 토큰 추출
+            String jwt = getJwtFromRequest(request);
+
+            // 2. 토큰이 존재하고 유효하며 ACCESS 타입인지 검사
+            if (StringUtils.hasText(jwt)
+                    && jwtProvider.validateToken(jwt)
+                    && jwtProvider.isAccessToken(jwt)) {
+                // 3. 토큰에서 이메일 추출
+                String email = jwtProvider.getEmailFromToken(jwt);
+
+                // 4. Spring Security에게 인증되었다고 알려주기 위한 객체 생성
+                // (현재는 권한(Role) 시스템이 없으므로 빈 리스트를 넣습니다)
+                UsernamePasswordAuthenticationToken authentication =
+                        new UsernamePasswordAuthenticationToken(email, null, Collections.emptyList());
+
+                authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+
+                // 5. SecurityContext에 인증 정보 저장 -> 이제 컨트롤러에서 이 유저가 누군지 알 수 있습니다
+                SecurityContextHolder.getContext().setAuthentication(authentication);
+            }
+        } catch (Exception ex) {
+            // 토큰 검증 실패 시 로그만 남기고 다음 필터로 넘깁니다. (인증되지 않은 상태로 처리됨)
+            logger.error("Security Context에 인증 정보를 설정할 수 없습니다.", ex);
+        }
+
+        // 6. 다음 필터(혹은 컨트롤러)로 요청을 넘김
+        filterChain.doFilter(request, response);
+    }
+
+    private String getJwtFromRequest(HttpServletRequest request) {
+        String bearerToken = request.getHeader("Authorization");
+        if (StringUtils.hasText(bearerToken) && bearerToken.startsWith("Bearer ")) {
+            return bearerToken.substring(7); // "Bearer " 이후의 문자열 반환
+        }
+        return null;
+    }
+}
