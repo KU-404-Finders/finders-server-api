@@ -41,3 +41,6 @@ postgres_data/
 
 # macOS system files
 .DS_Store
+
+# Local uploaded images
+uploads/
