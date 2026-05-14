@@ -47,3 +47,9 @@ jwt:
   secret: ${JWT_SECRET:default_secret_key_for_local_development_only_123456}
   access-token-validity-in-seconds: 3600       # 1시간 (3600초)
   refresh-token-validity-in-seconds: 1209600   # 14일 (1209600초)
+
+storage:
+  provider: local
+  local:
+    base-path: ./uploads
+    public-base-url: http://localhost:8080/uploads
