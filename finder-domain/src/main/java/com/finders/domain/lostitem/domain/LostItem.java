@@ -1,0 +1,66 @@
+package com.finders.domain.lostitem.domain;
+
+import com.finders.common.domain.BaseTimeEntity;
+import com.finders.domain.user.domain.User;
+import jakarta.persistence.*;
+import lombok.AccessLevel;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+import java.util.ArrayList;
+import java.util.List;
+
+@Entity
+@Table(name = "lost_items")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class LostItem extends BaseTimeEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
+
+    @Column(nullable = false, length = 100)
+    private String title;
+
+    @Column(nullable = false, length = 50)
+    private String kind;
+
+    @Column(nullable = false, length = 2000)
+    private String content;
+
+    @Column(name = "image_url", length = 500)
+    private String imageUrl;
+
+    @OneToMany(mappedBy = "lostItem", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("sortOrder ASC")
+    private final List<LostItemIndoorSpot> indoorSpots = new ArrayList<>();
+
+    @OneToMany(mappedBy = "lostItem", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("sortOrder ASC")
+    private final List<LostItemOutdoorPoint> outdoorPoints = new ArrayList<>();
+
+    @Builder
+    public LostItem(User user, String title, String kind, String content, String imageUrl) {
+        this.user = user;
+        this.title = title;
+        this.kind = kind;
+        this.content = content;
+        this.imageUrl = imageUrl;
+    }
+
+    public void addIndoorSpot(LostItemIndoorSpot spot) {
+        indoorSpots.add(spot);
+        spot.assignLostItem(this);
+    }
+
+    public void addOutdoorPoint(LostItemOutdoorPoint point) {
+        outdoorPoints.add(point);
+        point.assignLostItem(this);
+    }
+}
