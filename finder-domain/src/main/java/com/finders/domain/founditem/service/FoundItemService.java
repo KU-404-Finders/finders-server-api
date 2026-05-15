@@ -5,15 +5,18 @@ import com.finders.common.dto.founditem.FoundItemLocationRequest;
 import com.finders.common.dto.founditem.FoundItemResponse;
 import com.finders.common.enums.FoundLocationType;
 import com.finders.common.enums.FoundStatus;
+import com.finders.domain.campus.CampusLocationValidator;
 import com.finders.domain.founditem.domain.FoundItem;
 import com.finders.domain.founditem.repository.FoundItemRepository;
 import com.finders.domain.user.domain.User;
 import com.finders.domain.user.repository.UserRepository;
 import com.finders.external.storage.ObjectStorageService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.util.Set;
@@ -46,6 +49,13 @@ public class FoundItemService {
         if (contentType == null || !ALLOWED_CONTENT_TYPES.contains(contentType)) {
             throw new IllegalArgumentException("이미지는 JPEG, PNG, WEBP 형식만 업로드할 수 있습니다.");
         }
+    }
+
+    @Transactional(readOnly = true)
+    public FoundItemResponse getById(Long id) {
+        FoundItem foundItem = foundItemRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 습득물입니다."));
+        return toResponse(foundItem);
     }
 
     @Transactional
