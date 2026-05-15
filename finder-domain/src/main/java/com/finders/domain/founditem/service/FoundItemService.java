@@ -79,6 +79,23 @@ public class FoundItemService {
         return toResponse(saved);
     }
 
+    @Transactional
+    public FoundItemResponse completeReturn(String userEmail, Long id) {
+        FoundItem foundItem = foundItemRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 습득물입니다."));
+
+        if (!foundItem.getUser().getEmail().equals(userEmail)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "작성자만 상태를 변경할 수 있습니다.");
+        }
+
+        if (foundItem.getFoundStatus() == FoundStatus.RETURNED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 반환 완료된 습득물입니다.");
+        }
+
+        foundItem.markReturned();
+        return toResponse(foundItem);
+    }
+
     private byte[] readImageBytes(MultipartFile image) {
         try {
             return image.getBytes();

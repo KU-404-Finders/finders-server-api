@@ -11,12 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestPart;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 @Tag(name = "FoundItem", description = "습득물")
@@ -50,5 +45,18 @@ public class FoundItemController {
                 image
         );
         return ResponseEntity.ok(ApiResponse.success(response, "습득물이 등록되었습니다."));
+    }
+
+    @Operation(
+            summary = "습득물 반환 완료",
+            description = "SEARCHING 상태를 RETURNED로 변경합니다. 작성자 JWT가 필요합니다."
+    )
+    @PatchMapping("/{id}/status")
+    public ResponseEntity<ApiResponse<FoundItemResponse>> completeReturn(
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        FoundItemResponse response = foundItemService.completeReturn(authentication.getName(), id);
+        return ResponseEntity.ok(ApiResponse.success(response, "습득물이 반환 완료 처리되었습니다."));
     }
 }

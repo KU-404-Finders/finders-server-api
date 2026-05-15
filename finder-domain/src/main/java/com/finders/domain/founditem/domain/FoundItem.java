@@ -79,5 +79,12 @@ public class FoundItem extends BaseTimeEntity {
         this.latitude = latitude;
         this.longitude = longitude;
     }
+
+    public void markReturned() {
+        if (this.foundStatus != FoundStatus.SEARCHING) {
+            throw new IllegalStateException("SEARCHING 상태에서만 반환 완료 처리할 수 있습니다.");
+        }
+        this.foundStatus = FoundStatus.RETURNED;
+    }
 }
 
