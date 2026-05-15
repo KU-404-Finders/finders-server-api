@@ -49,6 +49,7 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/uploads/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/found-items/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/lost-items/**").permitAll()
                         // todo: 나머지 경로는 순차적으로 permit 조정
                         .anyRequest().authenticated()
                 );
