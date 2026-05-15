@@ -1,7 +1,7 @@
 package com.finders.common.dto.founditem;
 
 import com.finders.common.enums.FoundLocationType;
-import com.finders.common.enums.FoundStatus;
+import com.finders.common.enums.ItemStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 import lombok.Getter;
@@ -32,7 +32,7 @@ public class FoundItemResponse {
     private final String imageUrl;
 
     @Schema(description = "습득물 처리 상태")
-    private final FoundStatus foundStatus;
+    private final ItemStatus itemStatus;
 
     @Schema(description = "위치 유형 (INDOOR, OUTDOOR)")
     private final FoundLocationType locationType;

@@ -4,7 +4,7 @@ import com.finders.common.dto.founditem.FoundItemCreateRequest;
 import com.finders.common.dto.founditem.FoundItemLocationRequest;
 import com.finders.common.dto.founditem.FoundItemResponse;
 import com.finders.common.enums.FoundLocationType;
-import com.finders.common.enums.FoundStatus;
+import com.finders.common.enums.ItemStatus;
 import com.finders.domain.campus.CampusLocationValidator;
 import com.finders.domain.founditem.domain.FoundItem;
 import com.finders.domain.founditem.repository.FoundItemRepository;
@@ -88,7 +88,7 @@ public class FoundItemService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "작성자만 상태를 변경할 수 있습니다.");
         }
 
-        if (foundItem.getFoundStatus() == FoundStatus.RETURNED) {
+        if (foundItem.getItemStatus() == ItemStatus.RETURNED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 반환 완료된 습득물입니다.");
         }
 
@@ -116,7 +116,7 @@ public class FoundItemService {
                 .kind(request.getKind())
                 .content(request.getContent())
                 .imageUrl(imageUrl)
-                .foundStatus(FoundStatus.SEARCHING)
+                .itemStatus(ItemStatus.SEARCHING)
                 .locationType(location.getType());
         if (location.getType() == FoundLocationType.INDOOR) {
             builder.buildingName(location.getBuildingName())
@@ -136,7 +136,7 @@ public class FoundItemService {
                 .kind(foundItem.getKind())
                 .content(foundItem.getContent())
                 .imageUrl(foundItem.getImageUrl())
-                .foundStatus(foundItem.getFoundStatus())
+                .itemStatus(foundItem.getItemStatus())
                 .locationType(foundItem.getLocationType())
                 .buildingName(foundItem.getBuildingName())
                 .floor(foundItem.getFloor())

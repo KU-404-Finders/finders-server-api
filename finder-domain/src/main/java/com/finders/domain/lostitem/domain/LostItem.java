@@ -1,7 +1,7 @@
 package com.finders.domain.lostitem.domain;
 
 import com.finders.common.domain.BaseTimeEntity;
-import com.finders.common.enums.FoundStatus;
+import com.finders.common.enums.ItemStatus;
 import com.finders.domain.user.domain.User;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -39,8 +39,8 @@ public class LostItem extends BaseTimeEntity {
     private String imageUrl;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "found_status", nullable = false, length = 20)
-    private FoundStatus foundStatus; // SEARCHING, RETURNED,
+    @Column(name = "item_status", nullable = false, length = 20)
+    private ItemStatus itemStatus;
 
     @OneToMany(mappedBy = "lostItem", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("sortOrder ASC")
@@ -51,13 +51,13 @@ public class LostItem extends BaseTimeEntity {
     private final List<LostItemOutdoorPoint> outdoorPoints = new ArrayList<>();
 
     @Builder
-    public LostItem(User user, String title, String kind, String content, String imageUrl, FoundStatus foundStatus) {
+    public LostItem(User user, String title, String kind, String content, String imageUrl, ItemStatus itemStatus) {
         this.user = user;
         this.title = title;
         this.kind = kind;
         this.content = content;
         this.imageUrl = imageUrl;
-        this.foundStatus = foundStatus;
+        this.itemStatus = itemStatus;
     }
 
     public void addIndoorSpot(LostItemIndoorSpot spot) {
@@ -71,9 +71,9 @@ public class LostItem extends BaseTimeEntity {
     }
 
     public void markReturned() {
-        if (this.foundStatus != FoundStatus.SEARCHING) {
+        if (this.itemStatus != ItemStatus.SEARCHING) {
             throw new IllegalStateException("SEARCHING 상태에서만 해결 완료 처리할 수 있습니다.");
         }
-        this.foundStatus = FoundStatus.RETURNED;
+        this.itemStatus = ItemStatus.RETURNED;
     }
 }

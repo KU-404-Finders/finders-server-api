@@ -1,6 +1,6 @@
 package com.finders.common.dto.lostitem;
 
-import com.finders.common.enums.FoundStatus;
+import com.finders.common.enums.ItemStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 import lombok.Getter;
@@ -32,7 +32,7 @@ public class LostItemResponse {
     private final String imageUrl;
 
     @Schema(description = "분실물 처리 상태 (SEARCHING: 찾는 중, RETURNED: 찾음/해결)")
-    private final FoundStatus foundStatus;
+    private final ItemStatus itemStatus;
 
     @Schema(description = "건물 내 추정 위치")
     private final List<LostItemIndoorResponse> indoorSpots;

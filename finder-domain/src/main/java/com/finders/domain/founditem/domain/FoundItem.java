@@ -2,7 +2,7 @@ package com.finders.domain.founditem.domain;
 
 import com.finders.common.domain.BaseTimeEntity;
 import com.finders.common.enums.FoundLocationType;
-import com.finders.common.enums.FoundStatus;
+import com.finders.common.enums.ItemStatus;
 import com.finders.domain.user.domain.User;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -36,8 +36,8 @@ public class FoundItem extends BaseTimeEntity {
     private String imageUrl;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "found_status", nullable = false, length = 20)
-    private FoundStatus foundStatus; // SEARCHING, RETURNED,
+    @Column(name = "item_status", nullable = false, length = 20)
+    private ItemStatus itemStatus;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "location_type", nullable = false, length = 20)
@@ -60,7 +60,7 @@ public class FoundItem extends BaseTimeEntity {
             String kind,
             String content,
             String imageUrl,
-            FoundStatus foundStatus,
+            ItemStatus itemStatus,
             FoundLocationType locationType,
             String buildingName,
             Integer floor,
@@ -72,7 +72,7 @@ public class FoundItem extends BaseTimeEntity {
         this.kind = kind;
         this.content = content;
         this.imageUrl = imageUrl;
-        this.foundStatus = foundStatus;
+        this.itemStatus = itemStatus;
         this.locationType = locationType;
         this.buildingName = buildingName;
         this.floor = floor;
@@ -81,10 +81,10 @@ public class FoundItem extends BaseTimeEntity {
     }
 
     public void markReturned() {
-        if (this.foundStatus != FoundStatus.SEARCHING) {
+        if (this.itemStatus != ItemStatus.SEARCHING) {
             throw new IllegalStateException("SEARCHING 상태에서만 반환 완료 처리할 수 있습니다.");
         }
-        this.foundStatus = FoundStatus.RETURNED;
+        this.itemStatus = ItemStatus.RETURNED;
     }
 }
 
