@@ -11,12 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestPart;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 @Tag(name = "LostItem", description = "분실물")
@@ -47,5 +42,18 @@ public class LostItemController {
     ) {
         LostItemResponse response = lostItemService.create(authentication.getName(), request, image);
         return ResponseEntity.ok(ApiResponse.success(response, "분실물이 등록되었습니다."));
+    }
+
+    @Operation(
+            summary = "분실물 해결 완료",
+            description = "SEARCHING 상태를 RETURNED로 변경합니다. 작성자 JWT가 필요합니다."
+    )
+    @PatchMapping("/{id}/status")
+    public ResponseEntity<ApiResponse<LostItemResponse>> completeReturn(
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        LostItemResponse response = lostItemService.completeReturn(authentication.getName(), id);
+        return ResponseEntity.ok(ApiResponse.success(response, "분실물이 해결 완료 처리되었습니다."));
     }
 }
