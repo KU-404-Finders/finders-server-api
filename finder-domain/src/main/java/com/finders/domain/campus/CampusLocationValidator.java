@@ -1,4 +1,4 @@
-package com.finders.domain.founditem.service;
+package com.finders.domain.campus;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -6,7 +6,6 @@ import com.finders.common.dto.founditem.FoundItemLocationRequest;
 import com.finders.common.enums.FoundLocationType;
 import jakarta.annotation.PostConstruct;
 import lombok.Getter;
-import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
@@ -17,13 +16,12 @@ import java.util.List;
 import java.util.Map;
 
 @Component
-@RequiredArgsConstructor
 public class CampusLocationValidator {
 
     private static final String BUILDINGS_RESOURCE = "campus/konkuk_buildings_full_coordinates.json";
     private static final String BOUNDARY_RESOURCE = "campus/konkuk_campus_boundary.json";
 
-    private final ObjectMapper objectMapper =  new ObjectMapper();
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     private final Map<String, BuildingInfo> buildingsByName = new HashMap<>();
     private List<double[]> campusBoundaryRing;
@@ -36,19 +34,29 @@ public class CampusLocationValidator {
 
     public void validate(FoundItemLocationRequest location) {
         if (location.getType() == FoundLocationType.INDOOR) {
-            validateIndoor(location);
+            validateIndoorSpot(location.getBuildingName(), location.getFloor());
             return;
         }
-        validateOutdoor(location);
+        validateOutdoorCoordinate(location.getLatitude(), location.getLongitude());
     }
 
-    private void validateIndoor(FoundItemLocationRequest location) {
-        BuildingInfo building = buildingsByName.get(location.getBuildingName());
-        if (building == null) {
-            throw new IllegalArgumentException("등록되지 않은 건물명입니다: " + location.getBuildingName());
+    /** 건물명·층수가 캠퍼스 데이터와 일치하는지 검증합니다. (분실·습득 공통) */
+    public void validateIndoorSpot(String buildingName, Integer floor) {
+        if (buildingName == null || buildingName.isBlank()) {
+            throw new IllegalArgumentException("건물명은 필수입니다.");
+        }
+        if (floor == null) {
+            throw new IllegalArgumentException("층수는 필수입니다.");
+        }
+        if (floor == 0) {
+            throw new IllegalArgumentException("층수는 0일 수 없습니다.");
         }
 
-        int floor = location.getFloor();
+        BuildingInfo building = buildingsByName.get(buildingName);
+        if (building == null) {
+            throw new IllegalArgumentException("등록되지 않은 건물명입니다: " + buildingName);
+        }
+
         if (!building.isValidFloor(floor)) {
             throw new IllegalArgumentException(
                     "해당 건물에서 허용되지 않는 층수입니다. (허용: " + building.describeAllowedFloors() + ")"
@@ -56,9 +64,10 @@ public class CampusLocationValidator {
         }
     }
 
-    private void validateOutdoor(FoundItemLocationRequest location) {
-        if (!isInsideCampus(location.getLongitude(), location.getLatitude())) {
-            throw new IllegalArgumentException("습득 위치는 건국대학교 서울캠퍼스 경계 안에 있어야 합니다.");
+    /** 위·경도가 캠퍼스 boundary 안인지 검증합니다. (분실·습득 공통) */
+    public void validateOutdoorCoordinate(double latitude, double longitude) {
+        if (!isInsideCampus(longitude, latitude)) {
+            throw new IllegalArgumentException("위치는 건국대학교 서울캠퍼스 경계 안에 있어야 합니다.");
         }
     }
 

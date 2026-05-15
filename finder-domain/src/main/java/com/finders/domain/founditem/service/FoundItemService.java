@@ -5,6 +5,7 @@ import com.finders.common.dto.founditem.FoundItemLocationRequest;
 import com.finders.common.dto.founditem.FoundItemResponse;
 import com.finders.common.enums.FoundLocationType;
 import com.finders.common.enums.FoundStatus;
+import com.finders.domain.campus.CampusLocationValidator;
 import com.finders.domain.founditem.domain.FoundItem;
 import com.finders.domain.founditem.repository.FoundItemRepository;
 import com.finders.domain.user.domain.User;
