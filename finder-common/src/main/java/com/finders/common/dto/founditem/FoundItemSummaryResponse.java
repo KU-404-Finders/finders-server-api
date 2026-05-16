@@ -1,0 +1,40 @@
+package com.finders.common.dto.founditem;
+
+import com.finders.common.enums.FoundLocationType;
+import com.finders.common.enums.ItemStatus;
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
+import lombok.Getter;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Schema(name = "FoundItemSummaryResponse", description = "습득물 목록(건물별) 응답")
+@Getter
+@Builder
+public class FoundItemSummaryResponse {
+
+    @Schema(description = "습득물 ID", example = "1")
+    private final Long id;
+
+    @Schema(description = "제목", example = "검은 지갑 습득")
+    private final String title;
+
+    @Schema(description = "분류", example = "지갑")
+    private final String kind;
+
+    @Schema(description = "이미지 URL")
+    private final String imageUrl;
+
+    @Schema(description = "습득물 처리 상태")
+    private final ItemStatus itemStatus;
+
+    @Schema(description = "위치 유형 (INDOOR, OUTDOOR)")
+    private final FoundLocationType locationType;
+
+    @Schema(description = "귀속(주변) 건물명 목록")
+    private final List<String> associatedBuildingNames;
+
+    @Schema(description = "등록 시각")
+    private final LocalDateTime createdAt;
+}

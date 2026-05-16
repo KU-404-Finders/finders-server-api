@@ -1,6 +1,7 @@
 package com.finders.domain.lostitem.service;
 
 import com.finders.common.dto.lostitem.*;
+import com.finders.common.enums.ItemStatus;
 import com.finders.domain.campus.CampusLocationValidator;
 import com.finders.domain.lostitem.domain.LostItem;
 import com.finders.domain.lostitem.domain.LostItemIndoorSpot;
@@ -67,6 +68,7 @@ public class LostItemService {
                 .kind(request.getKind())
                 .content(request.getContent())
                 .imageUrl(imageUrl)
+                .itemStatus(ItemStatus.SEARCHING)
                 .build();
 
         appendIndoorSpots(lostItem, request.getIndoorSpots());
@@ -74,6 +76,32 @@ public class LostItemService {
 
         LostItem saved = lostItemRepository.save(lostItem);
         return toResponse(saved);
+    }
+
+    @Transactional
+    public LostItemResponse completeReturn(String userEmail, Long id) {
+        LostItem lostItem = lostItemRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 분실물입니다."));
+
+        if (!lostItem.getUser().getEmail().equals(userEmail)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "작성자만 상태를 변경할 수 있습니다.");
+        }
+
+        if (lostItem.getItemStatus() == ItemStatus.RETURNED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 해결 완료된 분실물입니다.");
+        }
+
+        lostItem.markReturned();
+        return toResponse(lostItem);
+    }
+
+    @Transactional(readOnly = true)
+    public List<LostItemSummaryResponse> listSearching() {
+        return lostItemRepository
+                .findByItemStatusOrderByCreatedAtDesc(ItemStatus.SEARCHING)
+                .stream()
+                .map(this::toSummaryResponse)
+                .toList();
     }
 
     private void validateLocations(LostItemCreateRequest request) {
@@ -160,10 +188,22 @@ public class LostItemService {
                 .kind(lostItem.getKind())
                 .content(lostItem.getContent())
                 .imageUrl(lostItem.getImageUrl())
+                .itemStatus(lostItem.getItemStatus())
                 .indoorSpots(indoor)
                 .outdoorPoints(outdoor)
                 .createdAt(lostItem.getCreatedAt())
                 .updatedAt(lostItem.getUpdatedAt())
+                .build();
+    }
+
+    private LostItemSummaryResponse toSummaryResponse(LostItem lostItem) {
+        return LostItemSummaryResponse.builder()
+                .id(lostItem.getId())
+                .title(lostItem.getTitle())
+                .kind(lostItem.getKind())
+                .imageUrl(lostItem.getImageUrl())
+                .itemStatus(lostItem.getItemStatus())
+                .createdAt(lostItem.getCreatedAt())
                 .build();
     }
 }

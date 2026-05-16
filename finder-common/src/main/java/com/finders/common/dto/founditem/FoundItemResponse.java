@@ -1,12 +1,13 @@
 package com.finders.common.dto.founditem;
 
 import com.finders.common.enums.FoundLocationType;
-import com.finders.common.enums.FoundStatus;
+import com.finders.common.enums.ItemStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 import lombok.Getter;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Schema(name = "FoundItemResponse", description = "습득물 상세 응답")
 @Getter
@@ -32,7 +33,7 @@ public class FoundItemResponse {
     private final String imageUrl;
 
     @Schema(description = "습득물 처리 상태")
-    private final FoundStatus foundStatus;
+    private final ItemStatus itemStatus;
 
     @Schema(description = "위치 유형 (INDOOR, OUTDOOR)")
     private final FoundLocationType locationType;
@@ -48,6 +49,12 @@ public class FoundItemResponse {
 
     @Schema(description = "경도 (OUTDOOR only)")
     private final Double longitude;
+
+    @Schema(
+            description = "지도 건물별 목록 조회용 귀속 건물명. INDOOR는 습득 건물 1개, OUTDOOR는 폴리곤 경계 50m 기준(없으면 최근접 1개)",
+            example = "[\"행정관\", \"언어교육원\"]"
+    )
+    private final List<String> associatedBuildingNames;
 
     @Schema(description = "등록 시각")
     private final LocalDateTime createdAt;

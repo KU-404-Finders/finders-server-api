@@ -3,8 +3,11 @@ package com.finders.domain.founditem.service;
 import com.finders.common.dto.founditem.FoundItemCreateRequest;
 import com.finders.common.dto.founditem.FoundItemLocationRequest;
 import com.finders.common.dto.founditem.FoundItemResponse;
+import com.finders.common.dto.founditem.FoundItemSummaryResponse;
 import com.finders.common.enums.FoundLocationType;
-import com.finders.common.enums.FoundStatus;
+import com.finders.common.enums.ItemStatus;
+import com.finders.domain.campus.CampusBuilding;
+import com.finders.domain.campus.CampusBuildingRegistry;
 import com.finders.domain.campus.CampusLocationValidator;
 import com.finders.domain.founditem.domain.FoundItem;
 import com.finders.domain.founditem.repository.FoundItemRepository;
@@ -19,8 +22,13 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -29,6 +37,8 @@ public class FoundItemService {
     private final FoundItemRepository foundItemRepository;
     private final UserRepository userRepository;
     private final CampusLocationValidator campusLocationValidator;
+    private final CampusBuildingRegistry campusBuildingRegistry;
+    private final FoundItemBuildingAssociationResolver buildingAssociationResolver;
     private final ObjectStorageService objectStorageService;
 
     private static final long MAX_IMAGE_SIZE_BYTES = 10L * 1024 * 1024;
@@ -53,9 +63,36 @@ public class FoundItemService {
 
     @Transactional(readOnly = true)
     public FoundItemResponse getById(Long id) {
-        FoundItem foundItem = foundItemRepository.findById(id)
+        FoundItem foundItem = foundItemRepository.findByIdWithAssociatedBuildings(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 습득물입니다."));
         return toResponse(foundItem);
+    }
+
+    @Transactional(readOnly = true)
+    public List<FoundItemSummaryResponse> listByBuilding(String buildingName) {
+        if (!campusBuildingRegistry.existsByName(buildingName)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "등록되지 않은 건물명입니다: " + buildingName);
+        }
+
+        List<Long> ids = foundItemRepository.findSearchingIdsByAssociatedBuildingName(
+                buildingName,
+                ItemStatus.SEARCHING
+        );
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+
+        Map<Long, FoundItem> foundItemsById = foundItemRepository.findByIdInWithAssociatedBuildings(ids).stream()
+                .collect(Collectors.toMap(FoundItem::getId, Function.identity()));
+
+        List<FoundItemSummaryResponse> responses = new ArrayList<>(ids.size());
+        for (Long id : ids) {
+            FoundItem foundItem = foundItemsById.get(id);
+            if (foundItem != null) {
+                responses.add(toSummaryResponse(foundItem));
+            }
+        }
+        return responses;
     }
 
     @Transactional
@@ -75,8 +112,36 @@ public class FoundItemService {
         );
 
         FoundItem foundItem = buildFoundItem(user, request, location, imageUrl);
+        appendAssociatedBuildings(foundItem, location);
         FoundItem saved = foundItemRepository.save(foundItem);
         return toResponse(saved);
+    }
+
+    @Transactional
+    public FoundItemResponse completeReturn(String userEmail, Long id) {
+        FoundItem foundItem = foundItemRepository.findByIdWithAssociatedBuildings(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 습득물입니다."));
+
+        if (!foundItem.getUser().getEmail().equals(userEmail)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "작성자만 상태를 변경할 수 있습니다.");
+        }
+
+        if (foundItem.getItemStatus() == ItemStatus.RETURNED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 반환 완료된 습득물입니다.");
+        }
+
+        foundItem.markReturned();
+        return toResponse(foundItem);
+    }
+
+    private void appendAssociatedBuildings(FoundItem foundItem, FoundItemLocationRequest location) {
+        List<CampusBuilding> buildings = location.getType() == FoundLocationType.INDOOR
+                ? buildingAssociationResolver.resolveIndoor(location.getBuildingName())
+                : buildingAssociationResolver.resolveOutdoor(location.getLatitude(), location.getLongitude());
+
+        for (CampusBuilding building : buildings) {
+            foundItem.addAssociatedBuilding(building.getId(), building.getName());
+        }
     }
 
     private byte[] readImageBytes(MultipartFile image) {
@@ -99,7 +164,7 @@ public class FoundItemService {
                 .kind(request.getKind())
                 .content(request.getContent())
                 .imageUrl(imageUrl)
-                .foundStatus(FoundStatus.SEARCHING)
+                .itemStatus(ItemStatus.SEARCHING)
                 .locationType(location.getType());
         if (location.getType() == FoundLocationType.INDOOR) {
             builder.buildingName(location.getBuildingName())
@@ -119,14 +184,28 @@ public class FoundItemService {
                 .kind(foundItem.getKind())
                 .content(foundItem.getContent())
                 .imageUrl(foundItem.getImageUrl())
-                .foundStatus(foundItem.getFoundStatus())
+                .itemStatus(foundItem.getItemStatus())
                 .locationType(foundItem.getLocationType())
                 .buildingName(foundItem.getBuildingName())
                 .floor(foundItem.getFloor())
                 .latitude(foundItem.getLatitude())
                 .longitude(foundItem.getLongitude())
+                .associatedBuildingNames(foundItem.getAssociatedBuildingNames())
                 .createdAt(foundItem.getCreatedAt())
                 .updatedAt(foundItem.getUpdatedAt())
+                .build();
+    }
+
+    private FoundItemSummaryResponse toSummaryResponse(FoundItem foundItem) {
+        return FoundItemSummaryResponse.builder()
+                .id(foundItem.getId())
+                .title(foundItem.getTitle())
+                .kind(foundItem.getKind())
+                .imageUrl(foundItem.getImageUrl())
+                .itemStatus(foundItem.getItemStatus())
+                .locationType(foundItem.getLocationType())
+                .associatedBuildingNames(foundItem.getAssociatedBuildingNames())
+                .createdAt(foundItem.getCreatedAt())
                 .build();
     }
 }

@@ -2,13 +2,16 @@ package com.finders.domain.founditem.domain;
 
 import com.finders.common.domain.BaseTimeEntity;
 import com.finders.common.enums.FoundLocationType;
-import com.finders.common.enums.FoundStatus;
+import com.finders.common.enums.ItemStatus;
 import com.finders.domain.user.domain.User;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "found_items")
@@ -36,8 +39,8 @@ public class FoundItem extends BaseTimeEntity {
     private String imageUrl;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "found_status", nullable = false, length = 20)
-    private FoundStatus foundStatus; // SEARCHING, RETURNED,
+    @Column(name = "item_status", nullable = false, length = 20)
+    private ItemStatus itemStatus;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "location_type", nullable = false, length = 20)
@@ -53,6 +56,9 @@ public class FoundItem extends BaseTimeEntity {
     @Column(name = "longitude")
     private Double longitude; // OUTDOOR인 경우 필요
 
+    @OneToMany(mappedBy = "foundItem", cascade = CascadeType.ALL, orphanRemoval = true)
+    private final List<FoundItemBuilding> associatedBuildings = new ArrayList<>();
+
     @Builder
     public FoundItem(
             User user,
@@ -60,7 +66,7 @@ public class FoundItem extends BaseTimeEntity {
             String kind,
             String content,
             String imageUrl,
-            FoundStatus foundStatus,
+            ItemStatus itemStatus,
             FoundLocationType locationType,
             String buildingName,
             Integer floor,
@@ -72,12 +78,29 @@ public class FoundItem extends BaseTimeEntity {
         this.kind = kind;
         this.content = content;
         this.imageUrl = imageUrl;
-        this.foundStatus = foundStatus;
+        this.itemStatus = itemStatus;
         this.locationType = locationType;
         this.buildingName = buildingName;
         this.floor = floor;
         this.latitude = latitude;
         this.longitude = longitude;
+    }
+
+    public void markReturned() {
+        if (this.itemStatus != ItemStatus.SEARCHING) {
+            throw new IllegalStateException("SEARCHING 상태에서만 반환 완료 처리할 수 있습니다.");
+        }
+        this.itemStatus = ItemStatus.RETURNED;
+    }
+
+    public void addAssociatedBuilding(String buildingId, String buildingName) {
+        associatedBuildings.add(FoundItemBuilding.of(this, buildingId, buildingName));
+    }
+
+    public List<String> getAssociatedBuildingNames() {
+        return associatedBuildings.stream()
+                .map(FoundItemBuilding::getBuildingName)
+                .toList();
     }
 }
 
