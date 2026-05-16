@@ -32,18 +32,6 @@ public class FoundItemSummaryResponse {
     @Schema(description = "위치 유형 (INDOOR, OUTDOOR)")
     private final FoundLocationType locationType;
 
-    @Schema(description = "건물명 (INDOOR only)")
-    private final String buildingName;
-
-    @Schema(description = "층수 (INDOOR only)")
-    private final Integer floor;
-
-    @Schema(description = "위도 (OUTDOOR only)")
-    private final Double latitude;
-
-    @Schema(description = "경도 (OUTDOOR only)")
-    private final Double longitude;
-
     @Schema(description = "귀속(주변) 건물명 목록")
     private final List<String> associatedBuildingNames;
 

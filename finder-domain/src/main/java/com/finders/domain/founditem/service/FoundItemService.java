@@ -204,10 +204,6 @@ public class FoundItemService {
                 .imageUrl(foundItem.getImageUrl())
                 .itemStatus(foundItem.getItemStatus())
                 .locationType(foundItem.getLocationType())
-                .buildingName(foundItem.getBuildingName())
-                .floor(foundItem.getFloor())
-                .latitude(foundItem.getLatitude())
-                .longitude(foundItem.getLongitude())
                 .associatedBuildingNames(foundItem.getAssociatedBuildingNames())
                 .createdAt(foundItem.getCreatedAt())
                 .build();
