@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -37,5 +38,15 @@ public class AuthController {
     public ResponseEntity<ApiResponse<LoginResponse>> reissue(@Valid @RequestBody ReissueRequest request) {
         LoginResponse response = authService.reissue(request);
         return ResponseEntity.ok(ApiResponse.success(response, "토큰 재발급 성공"));
+    }
+
+    @Operation(
+            summary = "로그아웃",
+            description = "Redis에 저장된 Refresh Token을 삭제합니다. Access Token은 만료 전까지 유효하므로 클라이언트에서 함께 폐기해야 합니다."
+    )
+    @PostMapping("/logout")
+    public ResponseEntity<ApiResponse<Void>> logout(Authentication authentication) {
+        authService.logout(authentication.getName());
+        return ResponseEntity.ok(ApiResponse.success(null, "로그아웃되었습니다."));
     }
 }

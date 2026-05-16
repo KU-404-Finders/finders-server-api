@@ -73,4 +73,8 @@ public class AuthService {
 
         return new LoginResponse(newAccessToken, newRefreshToken);
     }
+
+    public void logout(String email) {
+        redisService.deleteValues("RT:" + email);
+    }
 }
