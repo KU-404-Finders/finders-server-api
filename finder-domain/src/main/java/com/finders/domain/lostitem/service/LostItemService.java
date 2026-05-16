@@ -95,6 +95,15 @@ public class LostItemService {
         return toResponse(lostItem);
     }
 
+    @Transactional(readOnly = true)
+    public List<LostItemSummaryResponse> listSearching() {
+        return lostItemRepository
+                .findByItemStatusOrderByCreatedAtDesc(ItemStatus.SEARCHING)
+                .stream()
+                .map(this::toSummaryResponse)
+                .toList();
+    }
+
     private void validateLocations(LostItemCreateRequest request) {
         List<LostItemIndoorRequest> indoor = request.getIndoorSpots() != null ? request.getIndoorSpots() : List.of();
         for (LostItemIndoorRequest spot : indoor) {
@@ -184,6 +193,17 @@ public class LostItemService {
                 .outdoorPoints(outdoor)
                 .createdAt(lostItem.getCreatedAt())
                 .updatedAt(lostItem.getUpdatedAt())
+                .build();
+    }
+
+    private LostItemSummaryResponse toSummaryResponse(LostItem lostItem) {
+        return LostItemSummaryResponse.builder()
+                .id(lostItem.getId())
+                .title(lostItem.getTitle())
+                .kind(lostItem.getKind())
+                .imageUrl(lostItem.getImageUrl())
+                .itemStatus(lostItem.getItemStatus())
+                .createdAt(lostItem.getCreatedAt())
                 .build();
     }
 }
