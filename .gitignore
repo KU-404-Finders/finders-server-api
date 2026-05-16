@@ -44,3 +44,6 @@ postgres_data/
 
 # Local uploaded images
 uploads/
+
+# Local environment (secrets)
+.env
