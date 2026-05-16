@@ -10,6 +10,9 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Entity
 @Table(name = "found_items")
 @Getter
@@ -53,6 +56,9 @@ public class FoundItem extends BaseTimeEntity {
     @Column(name = "longitude")
     private Double longitude; // OUTDOOR인 경우 필요
 
+    @OneToMany(mappedBy = "foundItem", cascade = CascadeType.ALL, orphanRemoval = true)
+    private final List<FoundItemBuilding> associatedBuildings = new ArrayList<>();
+
     @Builder
     public FoundItem(
             User user,
@@ -85,6 +91,16 @@ public class FoundItem extends BaseTimeEntity {
             throw new IllegalStateException("SEARCHING 상태에서만 반환 완료 처리할 수 있습니다.");
         }
         this.itemStatus = ItemStatus.RETURNED;
+    }
+
+    public void addAssociatedBuilding(String buildingId, String buildingName) {
+        associatedBuildings.add(FoundItemBuilding.of(this, buildingId, buildingName));
+    }
+
+    public List<String> getAssociatedBuildingNames() {
+        return associatedBuildings.stream()
+                .map(FoundItemBuilding::getBuildingName)
+                .toList();
     }
 }
 
