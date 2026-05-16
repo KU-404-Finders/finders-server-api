@@ -34,6 +34,27 @@ public class FoundItemController {
             description = "지도에서 선택한 건물에 귀속된 SEARCHING 상태 습득물 목록을 반환합니다. "
                     + "귀속은 등록 시 폴리곤 경계 거리(50m) 기준으로 계산된 found_item_buildings 데이터를 사용합니다."
     )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "200",
+            description = "조회 성공",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ApiResponse.class),
+                    examples = {
+                            @ExampleObject(name = "목록 있음", value = ApiResponseOpenApiExamples.FOUND_ITEM_LIST_200),
+                            @ExampleObject(name = "목록 없음", value = ApiResponseOpenApiExamples.FOUND_ITEM_LIST_200_EMPTY)
+                    }
+            )
+    )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "400",
+            description = "등록되지 않은 건물명",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ApiResponse.class),
+                    examples = @ExampleObject(name = "잘못된 건물명", value = ApiResponseOpenApiExamples.FOUND_ITEM_LIST_400)
+            )
+    )
     @GetMapping(params = "buildingName")
     public ResponseEntity<ApiResponse<List<FoundItemSummaryResponse>>> listByBuilding(
             @RequestParam String buildingName
@@ -54,15 +75,18 @@ public class FoundItemController {
                     mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = ApiResponse.class),
                     examples = {
-                            @ExampleObject(
-                                    name = "INDOOR",
-                                    value = ApiResponseOpenApiExamples.FOUND_ITEM_GET_200_INDOOR
-                            ),
-                            @ExampleObject(
-                                    name = "OUTDOOR",
-                                    value = ApiResponseOpenApiExamples.FOUND_ITEM_GET_200_OUTDOOR
-                            )
+                            @ExampleObject(name = "INDOOR", value = ApiResponseOpenApiExamples.FOUND_ITEM_GET_200_INDOOR),
+                            @ExampleObject(name = "OUTDOOR", value = ApiResponseOpenApiExamples.FOUND_ITEM_GET_200_OUTDOOR)
                     }
+            )
+    )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "404",
+            description = "습득물 없음",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ApiResponse.class),
+                    examples = @ExampleObject(name = "없음", value = ApiResponseOpenApiExamples.FOUND_ITEM_NOT_FOUND_404)
             )
     )
     @GetMapping("/{id}")
@@ -74,6 +98,15 @@ public class FoundItemController {
     @Operation(
             summary = "습득물 등록",
             description = "multipart/form-data로 image(파일 1개)와 request(JSON)를 전송합니다."
+    )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "200",
+            description = "등록 성공",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ApiResponse.class),
+                    examples = @ExampleObject(name = "OUTDOOR 예시", value = ApiResponseOpenApiExamples.FOUND_ITEM_CREATE_200)
+            )
     )
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<FoundItemResponse>> create(
@@ -92,6 +125,42 @@ public class FoundItemController {
     @Operation(
             summary = "습득물 반환 완료",
             description = "SEARCHING 상태를 RETURNED로 변경합니다. 작성자 JWT가 필요합니다."
+    )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "200",
+            description = "반환 완료",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ApiResponse.class),
+                    examples = @ExampleObject(name = "성공", value = ApiResponseOpenApiExamples.FOUND_ITEM_RETURN_200)
+            )
+    )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "403",
+            description = "작성자 아님",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ApiResponse.class),
+                    examples = @ExampleObject(name = "권한 없음", value = ApiResponseOpenApiExamples.FOUND_ITEM_FORBIDDEN_403)
+            )
+    )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "404",
+            description = "습득물 없음",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ApiResponse.class),
+                    examples = @ExampleObject(name = "없음", value = ApiResponseOpenApiExamples.FOUND_ITEM_NOT_FOUND_404)
+            )
+    )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "409",
+            description = "이미 반환 완료",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ApiResponse.class),
+                    examples = @ExampleObject(name = "충돌", value = ApiResponseOpenApiExamples.FOUND_ITEM_CONFLICT_409)
+            )
     )
     @PatchMapping("/{id}/status")
     public ResponseEntity<ApiResponse<FoundItemResponse>> completeReturn(
