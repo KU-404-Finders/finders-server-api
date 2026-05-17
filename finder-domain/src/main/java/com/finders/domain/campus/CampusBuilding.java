@@ -7,14 +7,14 @@ import java.util.List;
 @Getter
 public class CampusBuilding {
 
-    private final String id;
+    private final int id;
     private final String name;
     private final int aboveGroundLevels;
     private final int undergroundLevels;
     private final List<double[]> boundaryRing;
 
     public CampusBuilding(
-            String id,
+            int id,
             String name,
             int aboveGroundLevels,
             int undergroundLevels,

@@ -12,6 +12,8 @@ import java.util.Optional;
 
 public interface FoundItemRepository extends JpaRepository<FoundItem, Long> {
 
+    List<FoundItem> findByItemStatusOrderByCreatedAtDesc(ItemStatus itemStatus);
+
     @Query("SELECT fi.id FROM FoundItem fi JOIN fi.associatedBuildings ab "
             + "WHERE ab.buildingName = :buildingName AND fi.itemStatus = :itemStatus "
             + "ORDER BY fi.createdAt DESC")

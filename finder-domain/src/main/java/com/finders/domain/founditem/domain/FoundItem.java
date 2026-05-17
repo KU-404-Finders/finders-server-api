@@ -93,7 +93,7 @@ public class FoundItem extends BaseTimeEntity {
         this.itemStatus = ItemStatus.RETURNED;
     }
 
-    public void addAssociatedBuilding(String buildingId, String buildingName) {
+    public void addAssociatedBuilding(int buildingId, String buildingName) {
         associatedBuildings.add(FoundItemBuilding.of(this, buildingId, buildingName));
     }
 
@@ -103,4 +103,3 @@ public class FoundItem extends BaseTimeEntity {
                 .toList();
     }
 }
-
