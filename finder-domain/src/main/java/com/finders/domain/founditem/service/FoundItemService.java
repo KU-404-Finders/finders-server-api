@@ -160,7 +160,6 @@ public class FoundItemService {
                         .locationScore(locationMatchService.calculateTotalLocationMatchScore(lostItem, foundItem))
                         .lostItem(toLostItemSummaryResponse(lostItem))
                         .build())
-                .filter(response -> response.getLocationScore() > 0.0)
                 .toList();
     }
 

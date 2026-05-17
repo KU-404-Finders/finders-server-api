@@ -98,9 +98,14 @@ public class CampusLocationMatchServiceImpl implements CampusLocationMatchServic
     ) {
         validateLimit(limit);
         return candidates.stream()
-                .filter(candidate -> calculateTotalLocationMatchScore(lostItem, candidate) > 0.0)
-                .sorted((left, right) -> compareFoundItemsByScore(lostItem, left, right))
+                .map(candidate -> new ScoredFoundItem(
+                        candidate,
+                        calculateTotalLocationMatchScore(lostItem, candidate)
+                ))
+                .filter(candidate -> candidate.locationScore() > 0.0)
+                .sorted(this::compareScoredFoundItems)
                 .limit(limit)
+                .map(ScoredFoundItem::foundItem)
                 .toList();
     }
 
@@ -112,9 +117,14 @@ public class CampusLocationMatchServiceImpl implements CampusLocationMatchServic
     ) {
         validateLimit(limit);
         return candidates.stream()
-                .filter(candidate -> calculateTotalLocationMatchScore(candidate, foundItem) > 0.0)
-                .sorted((left, right) -> compareLostItemsByScore(foundItem, left, right))
+                .map(candidate -> new ScoredLostItem(
+                        candidate,
+                        calculateTotalLocationMatchScore(candidate, foundItem)
+                ))
+                .filter(candidate -> candidate.locationScore() > 0.0)
+                .sorted(this::compareScoredLostItems)
                 .limit(limit)
+                .map(ScoredLostItem::lostItem)
                 .toList();
     }
 
@@ -130,26 +140,20 @@ public class CampusLocationMatchServiceImpl implements CampusLocationMatchServic
                 && foundItem.getLongitude() != null;
     }
 
-    private int compareFoundItemsByScore(LostItem lostItem, FoundItem left, FoundItem right) {
-        int scoreComparison = Double.compare(
-                calculateTotalLocationMatchScore(lostItem, right),
-                calculateTotalLocationMatchScore(lostItem, left)
-        );
+    private int compareScoredFoundItems(ScoredFoundItem left, ScoredFoundItem right) {
+        int scoreComparison = Double.compare(right.locationScore(), left.locationScore());
         if (scoreComparison != 0) {
             return scoreComparison;
         }
-        return compareCreatedAtDesc(left.getCreatedAt(), right.getCreatedAt());
+        return compareCreatedAtDesc(left.foundItem().getCreatedAt(), right.foundItem().getCreatedAt());
     }
 
-    private int compareLostItemsByScore(FoundItem foundItem, LostItem left, LostItem right) {
-        int scoreComparison = Double.compare(
-                calculateTotalLocationMatchScore(right, foundItem),
-                calculateTotalLocationMatchScore(left, foundItem)
-        );
+    private int compareScoredLostItems(ScoredLostItem left, ScoredLostItem right) {
+        int scoreComparison = Double.compare(right.locationScore(), left.locationScore());
         if (scoreComparison != 0) {
             return scoreComparison;
         }
-        return compareCreatedAtDesc(left.getCreatedAt(), right.getCreatedAt());
+        return compareCreatedAtDesc(left.lostItem().getCreatedAt(), right.lostItem().getCreatedAt());
     }
 
     private int compareCreatedAtDesc(LocalDateTime left, LocalDateTime right) {
@@ -169,5 +173,11 @@ public class CampusLocationMatchServiceImpl implements CampusLocationMatchServic
         if (limit < 0) {
             throw new IllegalArgumentException("limit은 0 이상이어야 합니다.");
         }
+    }
+
+    private record ScoredFoundItem(FoundItem foundItem, double locationScore) {
+    }
+
+    private record ScoredLostItem(LostItem lostItem, double locationScore) {
     }
 }

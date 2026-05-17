@@ -109,9 +109,8 @@ class FoundItemServiceMatchingFlowTest {
         when(lostItemRepository.findByItemStatusOrderByCreatedAtDesc(ItemStatus.SEARCHING))
                 .thenReturn(List.of(matched, ignored));
         when(locationMatchService.rankLostItemsByLocationScore(foundItem, List.of(matched, ignored), 5))
-                .thenReturn(List.of(matched, ignored));
+                .thenReturn(List.of(matched));
         when(locationMatchService.calculateTotalLocationMatchScore(matched, foundItem)).thenReturn(0.7);
-        when(locationMatchService.calculateTotalLocationMatchScore(ignored, foundItem)).thenReturn(0.0);
 
         List<LostItemMatchResponse> responses = foundItemService.getMatches(1L);
 
