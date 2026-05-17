@@ -58,6 +58,10 @@ public class CampusBuildingRegistry {
         return Collections.unmodifiableCollection(buildingsByName.values());
     }
 
+    public List<double[]> getCampusBoundaryRing() {
+        return Collections.unmodifiableList(campusBoundaryRing);
+    }
+
     public boolean isInsideCampus(double latitude, double longitude) {
         return PolygonGeodesy.isPointInPolygon(latitude, longitude, campusBoundaryRing);
     }
