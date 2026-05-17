@@ -30,6 +30,9 @@ class CampusMapServiceImplTest {
 
         assertThat(buildings).isNotEmpty();
         assertThat(buildings)
+                .extracting(CampusBuilding::getId)
+                .contains(1);
+        assertThat(buildings)
                 .extracting(CampusBuilding::getName)
                 .contains("행정관");
     }
@@ -58,7 +61,7 @@ class CampusMapServiceImplTest {
         );
 
         assertThat(distance).isGreaterThanOrEqualTo(0.0);
-        System.out.println("distance to 행정관 boundary(m) = " + distance);
+        System.out.println("distance to boundary(m) = " + distance);
     }
 
     @Test
