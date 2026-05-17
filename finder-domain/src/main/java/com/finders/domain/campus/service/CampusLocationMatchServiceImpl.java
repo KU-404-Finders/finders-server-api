@@ -19,7 +19,7 @@ public class CampusLocationMatchServiceImpl implements CampusLocationMatchServic
 
     private static final double SAME_BUILDING_SCORE = 0.7;
     private static final double SAME_FLOOR_SCORE = 1.0;
-    private static final double OUTDOOR_MAX_SCORE_DISTANCE_METERS = 100.0;
+    private static final double OUTDOOR_MAX_SCORE_DISTANCE_METERS = 50.0;
 
     private final CampusMapService campusMapService;
 
@@ -98,6 +98,7 @@ public class CampusLocationMatchServiceImpl implements CampusLocationMatchServic
     ) {
         validateLimit(limit);
         return candidates.stream()
+                .filter(candidate -> calculateTotalLocationMatchScore(lostItem, candidate) > 0.0)
                 .sorted((left, right) -> compareFoundItemsByScore(lostItem, left, right))
                 .limit(limit)
                 .toList();
@@ -111,6 +112,7 @@ public class CampusLocationMatchServiceImpl implements CampusLocationMatchServic
     ) {
         validateLimit(limit);
         return candidates.stream()
+                .filter(candidate -> calculateTotalLocationMatchScore(candidate, foundItem) > 0.0)
                 .sorted((left, right) -> compareLostItemsByScore(foundItem, left, right))
                 .limit(limit)
                 .toList();

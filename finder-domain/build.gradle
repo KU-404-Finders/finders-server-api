@@ -10,3 +10,9 @@ dependencies {
 
 bootJar { enabled = false }
 jar { enabled = true }
+
+tasks.named('test') {
+    testLogging {
+        showStandardStreams = true
+    }
+}

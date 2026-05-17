@@ -1,16 +1,22 @@
 package com.finders.domain.founditem.service;
 
 import com.finders.common.dto.founditem.FoundItemCreateRequest;
+import com.finders.common.dto.founditem.FoundItemCreateResponse;
 import com.finders.common.dto.founditem.FoundItemLocationRequest;
 import com.finders.common.dto.founditem.FoundItemResponse;
 import com.finders.common.dto.founditem.FoundItemSummaryResponse;
+import com.finders.common.dto.founditem.LostItemMatchResponse;
+import com.finders.common.dto.lostitem.LostItemSummaryResponse;
 import com.finders.common.enums.FoundLocationType;
 import com.finders.common.enums.ItemStatus;
 import com.finders.domain.campus.CampusBuilding;
 import com.finders.domain.campus.CampusBuildingRegistry;
 import com.finders.domain.campus.CampusLocationValidator;
+import com.finders.domain.campus.service.CampusLocationMatchService;
 import com.finders.domain.founditem.domain.FoundItem;
 import com.finders.domain.founditem.repository.FoundItemRepository;
+import com.finders.domain.lostitem.domain.LostItem;
+import com.finders.domain.lostitem.repository.LostItemRepository;
 import com.finders.domain.user.domain.User;
 import com.finders.domain.user.repository.UserRepository;
 import com.finders.external.storage.ObjectStorageService;
@@ -34,19 +40,22 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class FoundItemService {
 
-    private final FoundItemRepository foundItemRepository;
-    private final UserRepository userRepository;
-    private final CampusLocationValidator campusLocationValidator;
-    private final CampusBuildingRegistry campusBuildingRegistry;
-    private final FoundItemBuildingAssociationResolver buildingAssociationResolver;
-    private final ObjectStorageService objectStorageService;
-
+    private static final int DEFAULT_MATCH_LIMIT = 5;
     private static final long MAX_IMAGE_SIZE_BYTES = 10L * 1024 * 1024;
     private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
             "image/jpeg",
             "image/png",
             "image/webp"
     );
+
+    private final FoundItemRepository foundItemRepository;
+    private final LostItemRepository lostItemRepository;
+    private final UserRepository userRepository;
+    private final CampusLocationValidator campusLocationValidator;
+    private final CampusBuildingRegistry campusBuildingRegistry;
+    private final FoundItemBuildingAssociationResolver buildingAssociationResolver;
+    private final CampusLocationMatchService locationMatchService;
+    private final ObjectStorageService objectStorageService;
 
     private void validateImage(MultipartFile image) {
         if (image == null || image.isEmpty()) {
@@ -96,7 +105,7 @@ public class FoundItemService {
     }
 
     @Transactional
-    public FoundItemResponse create(String userEmail, FoundItemCreateRequest request, MultipartFile image) {
+    public FoundItemCreateResponse create(String userEmail, FoundItemCreateRequest request, MultipartFile image) {
         validateImage(image);
 
         User user = userRepository.findByEmail(userEmail)
@@ -114,7 +123,10 @@ public class FoundItemService {
         FoundItem foundItem = buildFoundItem(user, request, location, imageUrl);
         appendAssociatedBuildings(foundItem, location);
         FoundItem saved = foundItemRepository.save(foundItem);
-        return toResponse(saved);
+        return FoundItemCreateResponse.builder()
+                .foundItem(toResponse(saved))
+                .matchedLostItems(findMatchingLostItems(saved, DEFAULT_MATCH_LIMIT))
+                .build();
     }
 
     @Transactional
@@ -132,6 +144,24 @@ public class FoundItemService {
 
         foundItem.markReturned();
         return toResponse(foundItem);
+    }
+
+    @Transactional(readOnly = true)
+    public List<LostItemMatchResponse> getMatches(Long id) {
+        FoundItem foundItem = foundItemRepository.findByIdWithAssociatedBuildings(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 습득물입니다."));
+        return findMatchingLostItems(foundItem, DEFAULT_MATCH_LIMIT);
+    }
+
+    private List<LostItemMatchResponse> findMatchingLostItems(FoundItem foundItem, int limit) {
+        List<LostItem> candidates = lostItemRepository.findByItemStatusOrderByCreatedAtDesc(ItemStatus.SEARCHING);
+        return locationMatchService.rankLostItemsByLocationScore(foundItem, candidates, limit).stream()
+                .map(lostItem -> LostItemMatchResponse.builder()
+                        .locationScore(locationMatchService.calculateTotalLocationMatchScore(lostItem, foundItem))
+                        .lostItem(toLostItemSummaryResponse(lostItem))
+                        .build())
+                .filter(response -> response.getLocationScore() > 0.0)
+                .toList();
     }
 
     private void appendAssociatedBuildings(FoundItem foundItem, FoundItemLocationRequest location) {
@@ -206,6 +236,17 @@ public class FoundItemService {
                 .locationType(foundItem.getLocationType())
                 .associatedBuildingNames(foundItem.getAssociatedBuildingNames())
                 .createdAt(foundItem.getCreatedAt())
+                .build();
+    }
+
+    private LostItemSummaryResponse toLostItemSummaryResponse(LostItem lostItem) {
+        return LostItemSummaryResponse.builder()
+                .id(lostItem.getId())
+                .title(lostItem.getTitle())
+                .kind(lostItem.getKind())
+                .imageUrl(lostItem.getImageUrl())
+                .itemStatus(lostItem.getItemStatus())
+                .createdAt(lostItem.getCreatedAt())
                 .build();
     }
 }

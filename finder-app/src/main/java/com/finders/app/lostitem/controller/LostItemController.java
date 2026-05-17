@@ -2,7 +2,9 @@ package com.finders.app.lostitem.controller;
 
 import com.finders.app.common.doc.ApiResponseOpenApiExamples;
 import com.finders.common.dto.ApiResponse;
+import com.finders.common.dto.lostitem.FoundItemMatchResponse;
 import com.finders.common.dto.lostitem.LostItemCreateRequest;
+import com.finders.common.dto.lostitem.LostItemCreateResponse;
 import com.finders.common.dto.lostitem.LostItemResponse;
 import com.finders.common.dto.lostitem.LostItemSummaryResponse;
 import com.finders.domain.lostitem.service.LostItemService;
@@ -91,13 +93,23 @@ public class LostItemController {
             )
     )
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ApiResponse<LostItemResponse>> create(
+    public ResponseEntity<ApiResponse<LostItemCreateResponse>> create(
             Authentication authentication,
             @RequestPart("request") @Valid LostItemCreateRequest request,
             @RequestPart(value = "image", required = false) MultipartFile image
     ) {
-        LostItemResponse response = lostItemService.create(authentication.getName(), request, image);
+        LostItemCreateResponse response = lostItemService.create(authentication.getName(), request, image);
         return ResponseEntity.ok(ApiResponse.success(response, "분실물이 등록되었습니다."));
+    }
+
+    @Operation(
+            summary = "분실물 위치 매칭 후보 조회",
+            description = "분실물 ID 기준으로 SEARCHING 상태 습득물 중 위치 유사도 상위 후보를 반환합니다. 인증 없이 호출할 수 있습니다."
+    )
+    @GetMapping("/{id}/matches")
+    public ResponseEntity<ApiResponse<List<FoundItemMatchResponse>>> getMatches(@PathVariable Long id) {
+        List<FoundItemMatchResponse> responses = lostItemService.getMatches(id);
+        return ResponseEntity.ok(ApiResponse.success(responses, "분실물 위치 매칭 후보 조회 성공"));
     }
 
     @Operation(
