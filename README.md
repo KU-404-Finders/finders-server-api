@@ -107,9 +107,35 @@ set +a
 | POST | `/api/v1/auth/reissue` | 불필요 |
 | DELETE | `/api/v1/auth/withdraw` | 필요 |
 | GET | `/api/v1/users/me` | 필요 |
-| GET | `/api/v1/found-items/**` | 불필요 |
-| GET | `/api/v1/lost-items/**` | 불필요 |
+| GET | `/api/v1/found-items?buildingName={건물명}` | 불필요 |
+| GET | `/api/v1/found-items/{id}` | 불필요 |
+| GET | `/api/v1/found-items/{id}/matches` | 불필요 |
+| GET | `/api/v1/lost-items` | 불필요 |
+| GET | `/api/v1/lost-items/{id}` | 불필요 |
+| GET | `/api/v1/lost-items/{id}/matches` | 불필요 |
 | POST | `/api/v1/found-items`, `/api/v1/lost-items` | 필요 |
+| PATCH | `/api/v1/found-items/{id}/status`, `/api/v1/lost-items/{id}/status` | 필요 |
+
+상세 스키마·요청 예시는 Swagger UI를 참고하세요.
+
+### 위치 기반 매칭
+
+분실물·습득물 등록 시 **위치 유사도**로 상대 후보를 추천합니다.
+
+- **등록 응답:** `data`에 본문(`lostItem` / `foundItem`)과 함께 `matchedFoundItems` / `matchedLostItems` 배열이 포함됩니다. 각 항목은 `locationScore`(0.0~1.0)와 후보 요약 정보를 담습니다.
+- **매칭 조회:** `GET .../{id}/matches`로 동일 로직을 다시 조회할 수 있습니다. `SEARCHING` 상태인 반대 타입만 대상이며, 기본 **최대 5건**입니다.
+- **실내:** 같은 건물·층이면 1.0, 같은 건물만이면 0.7.
+- **실외:** 분실물 경로와 습득 좌표 간 최단 거리가 50m 이내일 때만 점수가 부여됩니다(선형 감소).
+- **건물명:** `finder-domain/src/main/resources/campus/konkuk_buildings_full_coordinates.json`에 등록된 이름과 정확히 일치해야 합니다.
+
+### 등록 API (multipart)
+
+`POST /api/v1/found-items`, `POST /api/v1/lost-items`는 **multipart/form-data**입니다.
+
+| 파트 이름 | 타입 | 설명 |
+|-----------|------|------|
+| `request` | Text (JSON) | 등록 본문 |
+| `image` | File | 습득물 필수, 분실물 선택 (JPEG/PNG/WEBP, 10MB 이하) |
 
 ## 로컬 동작 참고
 

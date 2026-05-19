@@ -126,24 +126,59 @@ public final class ApiResponseOpenApiExamples {
                     + "\"updatedAt\":\"2026-05-16T22:33:09.815988\""
                     + "}}";
 
+    /** POST /api/v1/found-items — foundItem + matchedLostItems */
     public static final String FOUND_ITEM_CREATE_200 =
             "{\"success\":true,\"message\":\"습득물이 등록되었습니다.\",\"data\":{"
+                    + "\"foundItem\":{"
                     + "\"id\":2,"
                     + "\"userId\":1,"
-                    + "\"title\":\"야외 습득 테스트\","
+                    + "\"title\":\"검은 지갑 습득\","
                     + "\"kind\":\"지갑\","
-                    + "\"content\":\"행정관 서쪽 야외에서 습득 테스트합니다.\","
+                    + "\"content\":\"행정관 1층 로비에서 검은색 지갑을 주웠습니다.\","
                     + "\"imageUrl\":\"http://localhost:8080/uploads/found-items/new.png\","
                     + "\"itemStatus\":\"SEARCHING\","
-                    + "\"locationType\":\"OUTDOOR\","
-                    + "\"buildingName\":null,"
-                    + "\"floor\":null,"
-                    + "\"latitude\":37.5429,"
-                    + "\"longitude\":127.0751,"
-                    + "\"associatedBuildingNames\":[\"행정관\",\"언어교육원\"],"
+                    + "\"locationType\":\"INDOOR\","
+                    + "\"buildingName\":\"행정관\","
+                    + "\"floor\":1,"
+                    + "\"latitude\":null,"
+                    + "\"longitude\":null,"
+                    + "\"associatedBuildingNames\":[\"행정관\"],"
                     + "\"createdAt\":\"2026-05-16T23:00:00\","
                     + "\"updatedAt\":\"2026-05-16T23:00:00\""
+                    + "},"
+                    + "\"matchedLostItems\":["
+                    + "{"
+                    + "\"locationScore\":1.0,"
+                    + "\"lostItem\":{"
+                    + "\"id\":1,"
+                    + "\"title\":\"검은 지갑 분실\","
+                    + "\"kind\":\"지갑\","
+                    + "\"imageUrl\":\"http://localhost:8080/uploads/lost-items/example.png\","
+                    + "\"itemStatus\":\"SEARCHING\","
+                    + "\"createdAt\":\"2026-05-16T22:33:09.815988\""
+                    + "}"
+                    + "}"
+                    + "]"
                     + "}}";
+
+    /** GET /api/v1/found-items/{id}/matches */
+    public static final String FOUND_ITEM_MATCHES_200 =
+            "{\"success\":true,\"message\":\"습득물 위치 매칭 후보 조회 성공\",\"data\":["
+                    + "{"
+                    + "\"locationScore\":1.0,"
+                    + "\"lostItem\":{"
+                    + "\"id\":1,"
+                    + "\"title\":\"검은 지갑 분실\","
+                    + "\"kind\":\"지갑\","
+                    + "\"imageUrl\":\"http://localhost:8080/uploads/lost-items/example.png\","
+                    + "\"itemStatus\":\"SEARCHING\","
+                    + "\"createdAt\":\"2026-05-16T22:33:09.815988\""
+                    + "}"
+                    + "}"
+                    + "]}";
+
+    public static final String FOUND_ITEM_MATCHES_200_EMPTY =
+            "{\"success\":true,\"message\":\"습득물 위치 매칭 후보 조회 성공\",\"data\":[]}";
 
     public static final String FOUND_ITEM_RETURN_200 =
             "{\"success\":true,\"message\":\"습득물이 반환 완료 처리되었습니다.\",\"data\":{"
@@ -205,20 +240,59 @@ public final class ApiResponseOpenApiExamples {
                     + "\"updatedAt\":\"2026-05-16T22:33:09.815988\""
                     + "}}";
 
+    /** POST /api/v1/lost-items — lostItem + matchedFoundItems */
     public static final String LOST_ITEM_CREATE_200 =
             "{\"success\":true,\"message\":\"분실물이 등록되었습니다.\",\"data\":{"
+                    + "\"lostItem\":{"
                     + "\"id\":2,"
                     + "\"userId\":1,"
-                    + "\"title\":\"에어팟 분실했습니다..\","
-                    + "\"kind\":\"이어폰\","
-                    + "\"content\":\"어제 오후 경영관에서 분실한 것 같습니다.\","
+                    + "\"title\":\"검은 지갑 분실\","
+                    + "\"kind\":\"지갑\","
+                    + "\"content\":\"행정관 1층 근처에서 분실했습니다.\","
                     + "\"imageUrl\":\"http://localhost:8080/uploads/lost-items/new.png\","
                     + "\"itemStatus\":\"SEARCHING\","
-                    + "\"indoorSpots\":[{\"buildingName\":\"경영관\",\"floor\":3,\"sortOrder\":0}],"
+                    + "\"indoorSpots\":[{\"buildingName\":\"행정관\",\"floor\":1,\"sortOrder\":0}],"
                     + "\"outdoorPoints\":[],"
                     + "\"createdAt\":\"2026-05-16T23:00:00\","
                     + "\"updatedAt\":\"2026-05-16T23:00:00\""
+                    + "},"
+                    + "\"matchedFoundItems\":["
+                    + "{"
+                    + "\"locationScore\":1.0,"
+                    + "\"foundItem\":{"
+                    + "\"id\":1,"
+                    + "\"title\":\"검은 지갑 습득\","
+                    + "\"kind\":\"지갑\","
+                    + "\"imageUrl\":\"http://localhost:8080/uploads/found-items/example.png\","
+                    + "\"itemStatus\":\"SEARCHING\","
+                    + "\"locationType\":\"INDOOR\","
+                    + "\"associatedBuildingNames\":[\"행정관\"],"
+                    + "\"createdAt\":\"2026-05-16T22:33:09.815988\""
+                    + "}"
+                    + "}"
+                    + "]"
                     + "}}";
+
+    /** GET /api/v1/lost-items/{id}/matches */
+    public static final String LOST_ITEM_MATCHES_200 =
+            "{\"success\":true,\"message\":\"분실물 위치 매칭 후보 조회 성공\",\"data\":["
+                    + "{"
+                    + "\"locationScore\":1.0,"
+                    + "\"foundItem\":{"
+                    + "\"id\":1,"
+                    + "\"title\":\"검은 지갑 습득\","
+                    + "\"kind\":\"지갑\","
+                    + "\"imageUrl\":\"http://localhost:8080/uploads/found-items/example.png\","
+                    + "\"itemStatus\":\"SEARCHING\","
+                    + "\"locationType\":\"INDOOR\","
+                    + "\"associatedBuildingNames\":[\"행정관\"],"
+                    + "\"createdAt\":\"2026-05-16T22:33:09.815988\""
+                    + "}"
+                    + "}"
+                    + "]}";
+
+    public static final String LOST_ITEM_MATCHES_200_EMPTY =
+            "{\"success\":true,\"message\":\"분실물 위치 매칭 후보 조회 성공\",\"data\":[]}";
 
     public static final String LOST_ITEM_RETURN_200 =
             "{\"success\":true,\"message\":\"분실물이 해결 완료 처리되었습니다.\",\"data\":{"

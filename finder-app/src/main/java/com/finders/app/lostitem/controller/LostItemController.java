@@ -106,6 +106,27 @@ public class LostItemController {
             summary = "분실물 위치 매칭 후보 조회",
             description = "분실물 ID 기준으로 SEARCHING 상태 습득물 중 위치 유사도 상위 후보를 반환합니다. 인증 없이 호출할 수 있습니다."
     )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "200",
+            description = "조회 성공",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ApiResponse.class),
+                    examples = {
+                            @ExampleObject(name = "후보 있음", value = ApiResponseOpenApiExamples.LOST_ITEM_MATCHES_200),
+                            @ExampleObject(name = "후보 없음", value = ApiResponseOpenApiExamples.LOST_ITEM_MATCHES_200_EMPTY)
+                    }
+            )
+    )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "404",
+            description = "분실물 없음",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ApiResponse.class),
+                    examples = @ExampleObject(name = "없음", value = ApiResponseOpenApiExamples.LOST_ITEM_NOT_FOUND_404)
+            )
+    )
     @GetMapping("/{id}/matches")
     public ResponseEntity<ApiResponse<List<FoundItemMatchResponse>>> getMatches(@PathVariable Long id) {
         List<FoundItemMatchResponse> responses = lostItemService.getMatches(id);
