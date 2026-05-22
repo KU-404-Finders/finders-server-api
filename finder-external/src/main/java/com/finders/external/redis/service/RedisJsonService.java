@@ -1,10 +1,10 @@
 package com.finders.external.redis.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
 import java.util.Optional;
@@ -20,14 +20,14 @@ import java.util.Optional;
 public class RedisJsonService {
 
     private final RedisTemplate<String, Object> redisTemplate;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
 
     /** 객체 → JSON 문자열 → Redis SET (TTL 있으면 만료) */
     public void setJson(String key, Object value, Duration ttl) {
         try {
-            String json = objectMapper.writeValueAsString(value);
+            String json = jsonMapper.writeValueAsString(value);
             redisTemplate.opsForValue().set(key, json, ttl);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Redis JSON 직렬화에 실패했습니다. key=" + key, e);
         }
     }
@@ -39,8 +39,8 @@ public class RedisJsonService {
             return Optional.empty();
         }
         try {
-            return Optional.of(objectMapper.readValue(raw.toString(), type));
-        } catch (JsonProcessingException e) {
+            return Optional.of(jsonMapper.readValue(raw.toString(), type));
+        } catch (JacksonException e) {
             throw new IllegalStateException("Redis JSON 역직렬화에 실패했습니다. key=" + key, e);
         }
     }

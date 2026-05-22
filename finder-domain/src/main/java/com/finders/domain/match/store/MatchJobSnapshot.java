@@ -21,7 +21,7 @@ public class MatchJobSnapshot {
     /**
      * COMPLETED일 때만 값 있음.
      * List<LostItemMatchResponse> 또는 List<FoundItemMatchResponse> 를
-     * ObjectMapper.writeValueAsString 한 문자열.
+     * JsonMapper.writeValueAsString 한 문자열.
      */
     private String matchesJson;
 

@@ -4,6 +4,7 @@ import com.finders.domain.campus.CampusBuilding;
 import com.finders.domain.campus.CampusBuildingRegistry;
 import com.finders.domain.campus.CampusLocationValidator;
 import org.junit.jupiter.api.BeforeEach;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -17,7 +18,7 @@ class CampusMapServiceImplTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        CampusBuildingRegistry registry = new CampusBuildingRegistry();
+        CampusBuildingRegistry registry = new CampusBuildingRegistry(JsonMapper.builder().build());
         registry.loadCampusData();
 
         CampusLocationValidator validator = new CampusLocationValidator(registry);

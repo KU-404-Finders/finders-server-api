@@ -1,6 +1,6 @@
 package com.finders.domain.match.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.finders.common.dto.founditem.LostItemMatchResponse;
 import com.finders.common.dto.lostitem.FoundItemMatchResponse;
 import com.finders.domain.match.store.MatchJobItemType;
@@ -29,7 +29,7 @@ public class ItemMatchJobRunner {
 
     private final MatchJobStore matchJobStore;
     private final ItemMatchCalculator itemMatchCalculator;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
 
     public void runFoundItemMatch(Long foundItemId) {
         // 같은 ID에 다른 스레드가 이미 계산 중이면 이 스레드는 아무 것도 안 함
@@ -45,7 +45,7 @@ public class ItemMatchJobRunner {
             matchJobStore.saveCompleted(
                     MatchJobItemType.FOUND,
                     foundItemId,
-                    objectMapper.writeValueAsString(matches) // 자바의 List 객체를 JSON 문자열로 변환
+                    jsonMapper.writeValueAsString(matches) // 자바의 List 객체를 JSON 문자열로 변환
             );
         } catch (Exception e) {
             log.warn("습득물 매칭 계산 실패 foundItemId={}", foundItemId, e);
@@ -67,7 +67,7 @@ public class ItemMatchJobRunner {
             matchJobStore.saveCompleted(
                     MatchJobItemType.LOST,
                     lostItemId,
-                    objectMapper.writeValueAsString(matches)
+                    jsonMapper.writeValueAsString(matches)
             );
         } catch (Exception e) {
             log.warn("분실물 매칭 계산 실패 lostItemId={}", lostItemId, e);

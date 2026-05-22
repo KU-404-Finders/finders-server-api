@@ -1,8 +1,8 @@
 package com.finders.domain.match.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 import com.finders.common.dto.founditem.LostItemMatchResponse;
 import com.finders.common.dto.lostitem.FoundItemMatchResponse;
 import com.finders.common.dto.match.FoundItemMatchesResult;
@@ -46,7 +46,7 @@ public class ItemMatchJobService {
     private final MatchJobExecutor matchJobExecutor;
     private final FoundItemRepository foundItemRepository;
     private final LostItemRepository lostItemRepository;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
 
     /**
      * 등록 커밋 후 또는 재시도 시 호출.
@@ -127,8 +127,8 @@ public class ItemMatchJobService {
             return List.of();
         }
         try {
-            return objectMapper.readValue(matchesJson, FOUND_ITEM_MATCHES_TYPE);
-        } catch (JsonProcessingException e) {
+            return jsonMapper.readValue(matchesJson, FOUND_ITEM_MATCHES_TYPE);
+        } catch (JacksonException e) {
             throw new IllegalStateException("저장된 습득물 매칭 결과를 읽을 수 없습니다.", e);
         }
     }
@@ -138,8 +138,8 @@ public class ItemMatchJobService {
             return List.of();
         }
         try {
-            return objectMapper.readValue(matchesJson, LOST_ITEM_MATCHES_TYPE);
-        } catch (JsonProcessingException e) {
+            return jsonMapper.readValue(matchesJson, LOST_ITEM_MATCHES_TYPE);
+        } catch (JacksonException e) {
             throw new IllegalStateException("저장된 분실물 매칭 결과를 읽을 수 없습니다.", e);
         }
     }
