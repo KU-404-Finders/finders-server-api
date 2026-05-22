@@ -118,12 +118,16 @@ set +a
 
 상세 스키마·요청 예시는 Swagger UI를 참고하세요.
 
-### 위치 기반 매칭
+### 위치 기반 매칭 (비동기)
 
-분실물·습득물 등록 시 **위치 유사도**로 상대 후보를 추천합니다.
+등록 API는 **즉시** `FoundItemResponse` / `LostItemResponse`만 반환합니다. 위치 매칭은 트랜잭션 커밋 후 **비동기**로 계산되며, 결과는 Redis에 저장됩니다.
 
-- **등록 응답:** `data`에 본문(`lostItem` / `foundItem`)과 함께 `matchedFoundItems` / `matchedLostItems` 배열이 포함됩니다. 각 항목은 `locationScore`(0.0~1.0)와 후보 요약 정보를 담습니다.
-- **매칭 조회:** `GET .../{id}/matches`로 동일 로직을 다시 조회할 수 있습니다. `SEARCHING` 상태인 반대 타입만 대상이며, 기본 **최대 5건**입니다.
+- **매칭 조회:** `GET /api/v1/found-items/{id}/matches`, `GET /api/v1/lost-items/{id}/matches`
+  - **202 Accepted** — `data.status` = `CALCULATING` (계산 중, `matches`는 빈 배열)
+  - **200 OK** — `data.status` = `COMPLETED`, `data.matches`에 후보 목록 (`locationScore` 0.0~1.0)
+  - **503 Service Unavailable** — `data.status` = `FAILED` (서버가 재시도 스케줄링, 잠시 후 GET 재호출)
+- 대상: `SEARCHING` 상태인 반대 타입만, 기본 **최대 5건**
+- 프론트: 등록 성공 후 matches를 폴링하다가 `COMPLETED`가 되면 목록 표시
 - **실내:** 같은 건물·층이면 1.0, 같은 건물만이면 0.7.
 - **실외:** 분실물 경로와 습득 좌표 간 최단 거리가 50m 이내일 때만 점수가 부여됩니다(선형 감소).
 - **건물명:** `finder-domain/src/main/resources/campus/konkuk_buildings_full_coordinates.json`에 등록된 이름과 정확히 일치해야 합니다.
