@@ -3,6 +3,7 @@ package com.finders.domain.founditem.service;
 import com.finders.domain.campus.CampusBuilding;
 import com.finders.domain.campus.CampusBuildingRegistry;
 import org.junit.jupiter.api.BeforeEach;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -16,7 +17,7 @@ class FoundItemBuildingAssociationResolverIntegrationTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        CampusBuildingRegistry registry = new CampusBuildingRegistry();
+        CampusBuildingRegistry registry = new CampusBuildingRegistry(JsonMapper.builder().build());
         registry.loadCampusData();
         resolver = new FoundItemBuildingAssociationResolver(registry);
     }

@@ -18,7 +18,7 @@ public class LostItemSummaryResponse {
     @Schema(description = "제목", example = "에어팟 분실했습니다..")
     private final String title;
 
-    @Schema(description = "분류", example = "지갑")
+    @Schema(description = "분류", example = "이어폰")
     private final String kind;
 
     @Schema(description = "이미지 URL")

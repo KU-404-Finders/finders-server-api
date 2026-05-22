@@ -23,11 +23,28 @@ public final class ApiResponseOpenApiExamples {
     public static final String LOGOUT_200 =
             "{\"success\":true,\"message\":\"로그아웃되었습니다.\",\"data\":null}";
 
-    public static final String LOGIN_400 =
+    public static final String LOGIN_400_PASSWORD =
             "{\"success\":false,\"message\":\"비밀번호가 일치하지 않습니다.\",\"data\":null,\"errors\":null}";
 
-    public static final String REISSUE_400 =
+    public static final String LOGIN_400_EMAIL_NOT_REGISTERED =
+            "{\"success\":false,\"message\":\"가입되지 않은 이메일입니다.\",\"data\":null,\"errors\":null}";
+
+    public static final String REISSUE_400_EXPIRED =
             "{\"success\":false,\"message\":\"리프레시 토큰이 만료되었거나 유효하지 않습니다.\",\"data\":null,\"errors\":null}";
+
+    public static final String REISSUE_400_INVALID =
+            "{\"success\":false,\"message\":\"유효하지 않은 리프레시 토큰입니다.\",\"data\":null,\"errors\":null}";
+
+    public static final String REISSUE_400_NOT_REFRESH_TOKEN =
+            "{\"success\":false,\"message\":\"리프레시 토큰만 재발급에 사용할 수 있습니다.\",\"data\":null,\"errors\":null}";
+
+    /** JWT 미제공·만료 등 — Spring Security 기본 403 (ApiResponse 아님) */
+    public static final String AUTHENTICATION_REQUIRED_403 =
+            "{\"timestamp\":\"2026-05-22T10:00:00.000+00:00\",\"status\":403,\"error\":\"Forbidden\",\"path\":\"/api/v1/users/me\"}";
+
+    /** {@link com.finders.app.common.exception.GlobalExceptionHandler} 검증 실패 공통 */
+    public static final String VALIDATION_400 =
+            "{\"success\":false,\"message\":\"입력 값을 확인해 주세요.\",\"data\":null,\"errors\":{\"title\":\"제목은 2자 이상 100자 이하여야 합니다.\"}}";
 
     // --- Auth: join ---
 
@@ -39,6 +56,9 @@ public final class ApiResponseOpenApiExamples {
 
     public static final String JOIN_400_BUSINESS =
             "{\"success\":false,\"message\":\"이미 가입된 이메일입니다.\",\"data\":null,\"errors\":null}";
+
+    public static final String JOIN_400_AUTH_CODE =
+            "{\"success\":false,\"message\":\"인증번호가 일치하지 않거나 만료되었습니다.\",\"data\":null,\"errors\":null}";
 
     // --- Auth: email ---
 
@@ -126,14 +146,35 @@ public final class ApiResponseOpenApiExamples {
                     + "\"updatedAt\":\"2026-05-16T22:33:09.815988\""
                     + "}}";
 
-    public static final String FOUND_ITEM_CREATE_200 =
+    /** POST /api/v1/found-items — INDOOR */
+    public static final String FOUND_ITEM_CREATE_200_INDOOR =
             "{\"success\":true,\"message\":\"습득물이 등록되었습니다.\",\"data\":{"
                     + "\"id\":2,"
                     + "\"userId\":1,"
-                    + "\"title\":\"야외 습득 테스트\","
+                    + "\"title\":\"검은 지갑 습득\","
                     + "\"kind\":\"지갑\","
-                    + "\"content\":\"행정관 서쪽 야외에서 습득 테스트합니다.\","
+                    + "\"content\":\"행정관 1층 로비에서 검은색 지갑을 주웠습니다.\","
                     + "\"imageUrl\":\"http://localhost:8080/uploads/found-items/new.png\","
+                    + "\"itemStatus\":\"SEARCHING\","
+                    + "\"locationType\":\"INDOOR\","
+                    + "\"buildingName\":\"행정관\","
+                    + "\"floor\":1,"
+                    + "\"latitude\":null,"
+                    + "\"longitude\":null,"
+                    + "\"associatedBuildingNames\":[\"행정관\"],"
+                    + "\"createdAt\":\"2026-05-16T23:00:00\","
+                    + "\"updatedAt\":\"2026-05-16T23:00:00\""
+                    + "}}";
+
+    /** POST /api/v1/found-items — OUTDOOR */
+    public static final String FOUND_ITEM_CREATE_200_OUTDOOR =
+            "{\"success\":true,\"message\":\"습득물이 등록되었습니다.\",\"data\":{"
+                    + "\"id\":3,"
+                    + "\"userId\":1,"
+                    + "\"title\":\"야외 습득 등록\","
+                    + "\"kind\":\"지갑\","
+                    + "\"content\":\"행정관 서쪽 야외에서 습득했습니다.\","
+                    + "\"imageUrl\":\"http://localhost:8080/uploads/found-items/outdoor.png\","
                     + "\"itemStatus\":\"SEARCHING\","
                     + "\"locationType\":\"OUTDOOR\","
                     + "\"buildingName\":null,"
@@ -141,8 +182,65 @@ public final class ApiResponseOpenApiExamples {
                     + "\"latitude\":37.5429,"
                     + "\"longitude\":127.0751,"
                     + "\"associatedBuildingNames\":[\"행정관\",\"언어교육원\"],"
-                    + "\"createdAt\":\"2026-05-16T23:00:00\","
-                    + "\"updatedAt\":\"2026-05-16T23:00:00\""
+                    + "\"createdAt\":\"2026-05-16T23:05:00\","
+                    + "\"updatedAt\":\"2026-05-16T23:05:00\""
+                    + "}}";
+
+    public static final String FOUND_ITEM_CREATE_400_IMAGE_REQUIRED =
+            "{\"success\":false,\"message\":\"습득물 사진은 필수입니다.\",\"data\":null,\"errors\":null}";
+
+    public static final String FOUND_ITEM_CREATE_400_IMAGE_SIZE =
+            "{\"success\":false,\"message\":\"이미지 크기는 10MB 이하여야 합니다.\",\"data\":null,\"errors\":null}";
+
+    public static final String FOUND_ITEM_CREATE_400_IMAGE_TYPE =
+            "{\"success\":false,\"message\":\"이미지는 JPEG, PNG, WEBP 형식만 업로드할 수 있습니다.\",\"data\":null,\"errors\":null}";
+
+    public static final String FOUND_ITEM_CREATE_400_VALIDATION =
+            "{\"success\":false,\"message\":\"입력 값을 확인해 주세요.\",\"data\":null,\"errors\":{\"title\":\"제목은 2자 이상 100자 이하여야 합니다.\"}}";
+
+    public static final String FOUND_ITEM_CREATE_400_LOCATION_CAMPUS =
+            "{\"success\":false,\"message\":\"위치는 건국대학교 서울캠퍼스 경계 안에 있어야 합니다.\",\"data\":null,\"errors\":null}";
+
+    public static final String FOUND_ITEM_CREATE_400_LOCATION_BUILDING =
+            "{\"success\":false,\"message\":\"등록되지 않은 건물명입니다: 없는건물\",\"data\":null,\"errors\":null}";
+
+    /** GET /api/v1/found-items/{id}/matches — 200 COMPLETED */
+    public static final String FOUND_ITEM_MATCHES_200 =
+            "{\"success\":true,\"message\":\"습득물 위치 매칭 후보 조회 성공\",\"data\":{"
+                    + "\"status\":\"COMPLETED\","
+                    + "\"matches\":["
+                    + "{"
+                    + "\"locationScore\":1.0,"
+                    + "\"lostItem\":{"
+                    + "\"id\":1,"
+                    + "\"title\":\"검은 지갑 분실\","
+                    + "\"kind\":\"지갑\","
+                    + "\"imageUrl\":\"http://localhost:8080/uploads/lost-items/example.png\","
+                    + "\"itemStatus\":\"SEARCHING\","
+                    + "\"createdAt\":\"2026-05-16T22:33:09.815988\""
+                    + "}"
+                    + "}"
+                    + "]"
+                    + "}}";
+
+    public static final String FOUND_ITEM_MATCHES_200_EMPTY =
+            "{\"success\":true,\"message\":\"습득물 위치 매칭 후보 조회 성공\",\"data\":{"
+                    + "\"status\":\"COMPLETED\","
+                    + "\"matches\":[]"
+                    + "}}";
+
+    /** GET /api/v1/found-items/{id}/matches — 202 CALCULATING */
+    public static final String FOUND_ITEM_MATCHES_202 =
+            "{\"success\":true,\"message\":\"매칭 결과를 계산 중입니다.\",\"data\":{"
+                    + "\"status\":\"CALCULATING\","
+                    + "\"matches\":[]"
+                    + "}}";
+
+    /** GET /api/v1/found-items/{id}/matches — 503 FAILED */
+    public static final String FOUND_ITEM_MATCHES_503 =
+            "{\"success\":true,\"message\":\"매칭 계산에 실패했습니다. 잠시 후 다시 시도해 주세요.\",\"data\":{"
+                    + "\"status\":\"FAILED\","
+                    + "\"matches\":[]"
                     + "}}";
 
     public static final String FOUND_ITEM_RETURN_200 =
@@ -205,19 +303,111 @@ public final class ApiResponseOpenApiExamples {
                     + "\"updatedAt\":\"2026-05-16T22:33:09.815988\""
                     + "}}";
 
-    public static final String LOST_ITEM_CREATE_200 =
+    /** POST /api/v1/lost-items — 실내 위치만 */
+    public static final String LOST_ITEM_CREATE_200_INDOOR =
             "{\"success\":true,\"message\":\"분실물이 등록되었습니다.\",\"data\":{"
                     + "\"id\":2,"
                     + "\"userId\":1,"
-                    + "\"title\":\"에어팟 분실했습니다..\","
-                    + "\"kind\":\"이어폰\","
-                    + "\"content\":\"어제 오후 경영관에서 분실한 것 같습니다.\","
+                    + "\"title\":\"검은 지갑 분실\","
+                    + "\"kind\":\"지갑\","
+                    + "\"content\":\"행정관 1층 근처에서 분실했습니다.\","
                     + "\"imageUrl\":\"http://localhost:8080/uploads/lost-items/new.png\","
                     + "\"itemStatus\":\"SEARCHING\","
-                    + "\"indoorSpots\":[{\"buildingName\":\"경영관\",\"floor\":3,\"sortOrder\":0}],"
+                    + "\"indoorSpots\":[{\"buildingName\":\"행정관\",\"floor\":1,\"sortOrder\":0}],"
                     + "\"outdoorPoints\":[],"
                     + "\"createdAt\":\"2026-05-16T23:00:00\","
                     + "\"updatedAt\":\"2026-05-16T23:00:00\""
+                    + "}}";
+
+    /** POST /api/v1/lost-items — 실외 경로만 */
+    public static final String LOST_ITEM_CREATE_200_OUTDOOR =
+            "{\"success\":true,\"message\":\"분실물이 등록되었습니다.\",\"data\":{"
+                    + "\"id\":3,"
+                    + "\"userId\":1,"
+                    + "\"title\":\"캠퍼스 길 분실\","
+                    + "\"kind\":\"가방\","
+                    + "\"content\":\"행정관·언어교육원 사이 길에서 분실한 것 같습니다.\","
+                    + "\"imageUrl\":null,"
+                    + "\"itemStatus\":\"SEARCHING\","
+                    + "\"indoorSpots\":[],"
+                    + "\"outdoorPoints\":[{\"latitude\":37.5429,\"longitude\":127.0751,\"sortOrder\":0}],"
+                    + "\"createdAt\":\"2026-05-16T23:05:00\","
+                    + "\"updatedAt\":\"2026-05-16T23:05:00\""
+                    + "}}";
+
+    /** POST /api/v1/lost-items — 실내+실외 혼합 */
+    public static final String LOST_ITEM_CREATE_200_MIXED =
+            "{\"success\":true,\"message\":\"분실물이 등록되었습니다.\",\"data\":{"
+                    + "\"id\":4,"
+                    + "\"userId\":1,"
+                    + "\"title\":\"에어팟 분실\","
+                    + "\"kind\":\"이어폰\","
+                    + "\"content\":\"경영관과 야외 이동 경로에서 분실했습니다.\","
+                    + "\"imageUrl\":\"http://localhost:8080/uploads/lost-items/mixed.png\","
+                    + "\"itemStatus\":\"SEARCHING\","
+                    + "\"indoorSpots\":[{\"buildingName\":\"경영관\",\"floor\":3,\"sortOrder\":0}],"
+                    + "\"outdoorPoints\":[{\"latitude\":37.5441,\"longitude\":127.0759,\"sortOrder\":0}],"
+                    + "\"createdAt\":\"2026-05-16T23:10:00\","
+                    + "\"updatedAt\":\"2026-05-16T23:10:00\""
+                    + "}}";
+
+    public static final String LOST_ITEM_CREATE_400_IMAGE_SIZE =
+            "{\"success\":false,\"message\":\"이미지 크기는 10MB 이하여야 합니다.\",\"data\":null,\"errors\":null}";
+
+    public static final String LOST_ITEM_CREATE_400_IMAGE_TYPE =
+            "{\"success\":false,\"message\":\"이미지는 JPEG, PNG, WEBP 형식만 업로드할 수 있습니다.\",\"data\":null,\"errors\":null}";
+
+    public static final String LOST_ITEM_CREATE_400_VALIDATION =
+            "{\"success\":false,\"message\":\"입력 값을 확인해 주세요.\",\"data\":null,\"errors\":{\"title\":\"제목은 2자 이상 100자 이하여야 합니다.\"}}";
+
+    public static final String LOST_ITEM_CREATE_400_LOCATIONS_REQUIRED =
+            "{\"success\":false,\"message\":\"입력 값을 확인해 주세요.\",\"data\":null,\"errors\":{\"indoorSpots\":\"건물 내 위치 또는 실외 경로 점 중 최소 1개 이상 필요합니다.\"}}";
+
+    public static final String LOST_ITEM_CREATE_400_LOCATION_CAMPUS =
+            "{\"success\":false,\"message\":\"위치는 건국대학교 서울캠퍼스 경계 안에 있어야 합니다.\",\"data\":null,\"errors\":null}";
+
+    public static final String LOST_ITEM_CREATE_400_LOCATION_BUILDING =
+            "{\"success\":false,\"message\":\"등록되지 않은 건물명입니다: 없는건물\",\"data\":null,\"errors\":null}";
+
+    /** GET /api/v1/lost-items/{id}/matches — 200 COMPLETED */
+    public static final String LOST_ITEM_MATCHES_200 =
+            "{\"success\":true,\"message\":\"분실물 위치 매칭 후보 조회 성공\",\"data\":{"
+                    + "\"status\":\"COMPLETED\","
+                    + "\"matches\":["
+                    + "{"
+                    + "\"locationScore\":1.0,"
+                    + "\"foundItem\":{"
+                    + "\"id\":1,"
+                    + "\"title\":\"검은 지갑 습득\","
+                    + "\"kind\":\"지갑\","
+                    + "\"imageUrl\":\"http://localhost:8080/uploads/found-items/example.png\","
+                    + "\"itemStatus\":\"SEARCHING\","
+                    + "\"locationType\":\"INDOOR\","
+                    + "\"associatedBuildingNames\":[\"행정관\"],"
+                    + "\"createdAt\":\"2026-05-16T22:33:09.815988\""
+                    + "}"
+                    + "}"
+                    + "]"
+                    + "}}";
+
+    public static final String LOST_ITEM_MATCHES_200_EMPTY =
+            "{\"success\":true,\"message\":\"분실물 위치 매칭 후보 조회 성공\",\"data\":{"
+                    + "\"status\":\"COMPLETED\","
+                    + "\"matches\":[]"
+                    + "}}";
+
+    /** GET /api/v1/lost-items/{id}/matches — 202 CALCULATING */
+    public static final String LOST_ITEM_MATCHES_202 =
+            "{\"success\":true,\"message\":\"매칭 결과를 계산 중입니다.\",\"data\":{"
+                    + "\"status\":\"CALCULATING\","
+                    + "\"matches\":[]"
+                    + "}}";
+
+    /** GET /api/v1/lost-items/{id}/matches — 503 FAILED */
+    public static final String LOST_ITEM_MATCHES_503 =
+            "{\"success\":true,\"message\":\"매칭 계산에 실패했습니다. 잠시 후 다시 시도해 주세요.\",\"data\":{"
+                    + "\"status\":\"FAILED\","
+                    + "\"matches\":[]"
                     + "}}";
 
     public static final String LOST_ITEM_RETURN_200 =

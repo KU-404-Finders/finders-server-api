@@ -1,10 +1,11 @@
 package com.finders.domain.campus;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
+import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -19,12 +20,13 @@ import java.util.Optional;
 import java.util.Set;
 
 @Component
+@RequiredArgsConstructor
 public class CampusBuildingRegistry {
 
     private static final String BUILDINGS_RESOURCE = "campus/konkuk_buildings_full_coordinates.json";
     private static final String BOUNDARY_RESOURCE = "campus/konkuk_campus_boundary.json";
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final JsonMapper jsonMapper;
 
     private final Map<String, CampusBuilding> buildingsByName = new LinkedHashMap<>();
     private List<double[]> campusBoundaryRing = List.of();
@@ -70,7 +72,7 @@ public class CampusBuildingRegistry {
 
     private void loadBuildings() throws IOException {
         try (InputStream inputStream = new ClassPathResource(BUILDINGS_RESOURCE).getInputStream()) {
-            JsonNode root = objectMapper.readTree(inputStream);
+            JsonNode root = jsonMapper.readTree(inputStream);
             JsonNode buildingsNode = requireArray(root, "buildings");
             Set<Integer> buildingIds = new HashSet<>();
             for (JsonNode buildingNode : buildingsNode) {
@@ -111,11 +113,11 @@ public class CampusBuildingRegistry {
 
     private void loadCampusBoundary() throws IOException {
         try (InputStream inputStream = new ClassPathResource(BOUNDARY_RESOURCE).getInputStream()) {
-            JsonNode root = objectMapper.readTree(inputStream);
+            JsonNode root = jsonMapper.readTree(inputStream);
             JsonNode coordinates = root.get("features").get(0).get("geometry").get("coordinates").get(0);
-            campusBoundaryRing = objectMapper.convertValue(
+            campusBoundaryRing = jsonMapper.convertValue(
                     coordinates,
-                    objectMapper.getTypeFactory().constructCollectionType(List.class, double[].class)
+                    jsonMapper.getTypeFactory().constructCollectionType(List.class, double[].class)
             );
         }
     }

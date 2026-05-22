@@ -1,27 +1,26 @@
 package com.finders.domain.lostitem.service;
 
-import com.finders.common.dto.founditem.FoundItemSummaryResponse;
-import com.finders.common.dto.lostitem.FoundItemMatchResponse;
 import com.finders.common.dto.lostitem.LostItemCreateRequest;
-import com.finders.common.dto.lostitem.LostItemCreateResponse;
 import com.finders.common.dto.lostitem.LostItemIndoorRequest;
-import com.finders.common.enums.FoundLocationType;
-import com.finders.common.enums.ItemStatus;
+import com.finders.common.dto.lostitem.LostItemResponse;
+import com.finders.common.dto.match.LostItemMatchesResult;
+import com.finders.common.enums.MatchResultStatus;
 import com.finders.domain.campus.CampusLocationValidator;
-import com.finders.domain.campus.service.CampusLocationMatchService;
-import com.finders.domain.founditem.domain.FoundItem;
-import com.finders.domain.founditem.repository.FoundItemRepository;
 import com.finders.domain.lostitem.domain.LostItem;
 import com.finders.domain.lostitem.repository.LostItemRepository;
+import com.finders.domain.match.event.LostItemRegisteredEvent;
+import com.finders.domain.match.service.ItemMatchJobService;
 import com.finders.domain.user.domain.User;
 import com.finders.domain.user.domain.UserRole;
 import com.finders.domain.user.repository.UserRepository;
 import com.finders.external.storage.ObjectStorageService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
@@ -39,71 +38,51 @@ class LostItemServiceMatchingFlowTest {
     private LostItemRepository lostItemRepository;
 
     @Mock
-    private FoundItemRepository foundItemRepository;
-
-    @Mock
     private UserRepository userRepository;
 
     @Mock
     private CampusLocationValidator campusLocationValidator;
 
     @Mock
-    private CampusLocationMatchService locationMatchService;
+    private ObjectStorageService objectStorageService;
 
     @Mock
-    private ObjectStorageService objectStorageService;
+    private ItemMatchJobService itemMatchJobService;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private LostItemService lostItemService;
 
     @Test
-    void create_returnsSavedLostItemWithMatchedFoundItems() {
+    void create_publishesRegisteredEvent() {
         User user = user();
         LostItemCreateRequest request = lostItemCreateRequest();
-        FoundItem matched = foundItem("검은 지갑 습득", FoundLocationType.INDOOR);
 
         when(userRepository.findByEmail(user.getEmail())).thenReturn(Optional.of(user));
-        when(lostItemRepository.save(any(LostItem.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(foundItemRepository.findByItemStatusOrderByCreatedAtDesc(ItemStatus.SEARCHING))
-                .thenReturn(List.of(matched));
-        when(locationMatchService.rankFoundItemsByLocationScore(any(LostItem.class), any(), any(Integer.class)))
-                .thenReturn(List.of(matched));
-        when(locationMatchService.calculateTotalLocationMatchScore(any(LostItem.class), any(FoundItem.class)))
-                .thenReturn(0.7);
+        when(lostItemRepository.save(any(LostItem.class))).thenAnswer(invocation -> {
+            LostItem item = invocation.getArgument(0);
+            ReflectionTestUtils.setField(item, "id", 20L);
+            return item;
+        });
 
-        LostItemCreateResponse response = lostItemService.create(user.getEmail(), request, null);
+        LostItemResponse response = lostItemService.create(user.getEmail(), request, null);
 
-        assertThat(response.getLostItem().getTitle()).isEqualTo("검은 지갑 분실");
-        assertThat(response.getMatchedFoundItems())
-                .extracting(FoundItemMatchResponse::getLocationScore)
-                .containsExactly(0.7);
-        assertThat(response.getMatchedFoundItems())
-                .extracting(match -> match.getFoundItem().getTitle())
-                .containsExactly("검은 지갑 습득");
-        verify(campusLocationValidator).validateIndoorSpot("행정관", 1);
+        assertThat(response.getTitle()).isEqualTo("검은 지갑 분실");
+        ArgumentCaptor<LostItemRegisteredEvent> captor = ArgumentCaptor.forClass(LostItemRegisteredEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        assertThat(captor.getValue().lostItemId()).isEqualTo(20L);
     }
 
     @Test
-    void getMatches_returnsLocationMatchedFoundItems() {
-        LostItem lostItem = lostItem();
-        FoundItem matched = foundItem("행정관 지갑 습득", FoundLocationType.INDOOR);
-        FoundItem ignored = foundItem("멀리 있는 우산 습득", FoundLocationType.OUTDOOR);
+    void getMatches_delegatesToMatchJobService() {
+        LostItemMatchesResult expected = LostItemMatchesResult.completed(List.of());
+        when(itemMatchJobService.getLostItemMatchesResult(1L)).thenReturn(expected);
 
-        when(lostItemRepository.findById(1L)).thenReturn(Optional.of(lostItem));
-        when(foundItemRepository.findByItemStatusOrderByCreatedAtDesc(ItemStatus.SEARCHING))
-                .thenReturn(List.of(matched, ignored));
-        when(locationMatchService.rankFoundItemsByLocationScore(lostItem, List.of(matched, ignored), 5))
-                .thenReturn(List.of(matched));
-        when(locationMatchService.calculateTotalLocationMatchScore(lostItem, matched)).thenReturn(1.0);
+        LostItemMatchesResult result = lostItemService.getMatches(1L);
 
-        List<FoundItemMatchResponse> responses = lostItemService.getMatches(1L);
-
-        assertThat(responses).hasSize(1);
-        assertThat(responses.get(0).getLocationScore()).isEqualTo(1.0);
-        assertThat(responses)
-                .extracting(FoundItemMatchResponse::getFoundItem)
-                .extracting(FoundItemSummaryResponse::getTitle)
-                .containsExactly("행정관 지갑 습득");
+        assertThat(result.getStatus()).isEqualTo(MatchResultStatus.COMPLETED);
     }
 
     private LostItemCreateRequest lostItemCreateRequest() {
@@ -118,37 +97,6 @@ class LostItemServiceMatchingFlowTest {
         ReflectionTestUtils.setField(request, "indoorSpots", List.of(indoor));
         ReflectionTestUtils.setField(request, "outdoorPoints", List.of());
         return request;
-    }
-
-    private LostItem lostItem() {
-        return LostItem.builder()
-                .user(user())
-                .title("검은 지갑 분실")
-                .kind("지갑")
-                .content("행정관 근처에서 지갑을 잃어버렸습니다.")
-                .itemStatus(ItemStatus.SEARCHING)
-                .build();
-    }
-
-    private FoundItem foundItem(String title, FoundLocationType locationType) {
-        FoundItem.FoundItemBuilder builder = FoundItem.builder()
-                .user(user())
-                .title(title)
-                .kind("지갑")
-                .content("습득물입니다.")
-                .imageUrl("https://example.com/image.jpg")
-                .itemStatus(ItemStatus.SEARCHING)
-                .locationType(locationType);
-
-        if (locationType == FoundLocationType.INDOOR) {
-            builder.buildingName("행정관").floor(1);
-        } else {
-            builder.latitude(37.5428785).longitude(127.0752507);
-        }
-
-        FoundItem foundItem = builder.build();
-        foundItem.addAssociatedBuilding(1, "행정관");
-        return foundItem;
     }
 
     private User user() {

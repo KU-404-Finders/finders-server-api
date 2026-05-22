@@ -1,20 +1,20 @@
 package com.finders.domain.lostitem.service;
 
 import com.finders.common.dto.lostitem.*;
-import com.finders.common.dto.founditem.FoundItemSummaryResponse;
+import com.finders.common.dto.match.LostItemMatchesResult;
 import com.finders.common.enums.ItemStatus;
 import com.finders.domain.campus.CampusLocationValidator;
-import com.finders.domain.campus.service.CampusLocationMatchService;
-import com.finders.domain.founditem.domain.FoundItem;
-import com.finders.domain.founditem.repository.FoundItemRepository;
 import com.finders.domain.lostitem.domain.LostItem;
 import com.finders.domain.lostitem.domain.LostItemIndoorSpot;
 import com.finders.domain.lostitem.domain.LostItemOutdoorPoint;
 import com.finders.domain.lostitem.repository.LostItemRepository;
+import com.finders.domain.match.event.LostItemRegisteredEvent;
+import com.finders.domain.match.service.ItemMatchJobService;
 import com.finders.domain.user.domain.User;
 import com.finders.domain.user.repository.UserRepository;
 import com.finders.external.storage.ObjectStorageService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,7 +30,6 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class LostItemService {
 
-    private static final int DEFAULT_MATCH_LIMIT = 5;
     private static final long MAX_IMAGE_SIZE_BYTES = 10L * 1024 * 1024;
     private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
             "image/jpeg",
@@ -39,11 +38,11 @@ public class LostItemService {
     );
 
     private final LostItemRepository lostItemRepository;
-    private final FoundItemRepository foundItemRepository;
     private final UserRepository userRepository;
     private final CampusLocationValidator campusLocationValidator;
-    private final CampusLocationMatchService locationMatchService;
     private final ObjectStorageService objectStorageService;
+    private final ItemMatchJobService itemMatchJobService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional(readOnly = true)
     public LostItemResponse getById(Long id) {
@@ -53,7 +52,7 @@ public class LostItemService {
     }
 
     @Transactional
-    public LostItemCreateResponse create(String userEmail, LostItemCreateRequest request, MultipartFile image) {
+    public LostItemResponse create(String userEmail, LostItemCreateRequest request, MultipartFile image) {
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new IllegalStateException("존재하지 않는 사용자입니다."));
 
@@ -82,10 +81,9 @@ public class LostItemService {
         appendOutdoorPoints(lostItem, request.getOutdoorPoints());
 
         LostItem saved = lostItemRepository.save(lostItem);
-        return LostItemCreateResponse.builder()
-                .lostItem(toResponse(saved))
-                .matchedFoundItems(findMatchingFoundItems(saved, DEFAULT_MATCH_LIMIT))
-                .build();
+        // 등록 응답은 LostItemResponse만. 매칭은 이벤트 → AFTER_COMMIT → 비동기.
+        eventPublisher.publishEvent(new LostItemRegisteredEvent(saved.getId()));
+        return toResponse(saved);
     }
 
     @Transactional
@@ -102,6 +100,7 @@ public class LostItemService {
         }
 
         lostItem.markReturned();
+        itemMatchJobService.deleteLostItemMatchJob(id);
         return toResponse(lostItem);
     }
 
@@ -114,21 +113,10 @@ public class LostItemService {
                 .toList();
     }
 
+    /** GET /lost-items/{id}/matches — Redis 스냅샷 조회 (습득물과 동일 패턴) */
     @Transactional(readOnly = true)
-    public List<FoundItemMatchResponse> getMatches(Long id) {
-        LostItem lostItem = lostItemRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 분실물입니다."));
-        return findMatchingFoundItems(lostItem, DEFAULT_MATCH_LIMIT);
-    }
-
-    private List<FoundItemMatchResponse> findMatchingFoundItems(LostItem lostItem, int limit) {
-        List<FoundItem> candidates = foundItemRepository.findByItemStatusOrderByCreatedAtDesc(ItemStatus.SEARCHING);
-        return locationMatchService.rankFoundItemsByLocationScore(lostItem, candidates, limit).stream()
-                .map(foundItem -> FoundItemMatchResponse.builder()
-                        .locationScore(locationMatchService.calculateTotalLocationMatchScore(lostItem, foundItem))
-                        .foundItem(toFoundItemSummaryResponse(foundItem))
-                        .build())
-                .toList();
+    public LostItemMatchesResult getMatches(Long id) {
+        return itemMatchJobService.getLostItemMatchesResult(id);
     }
 
     private void validateLocations(LostItemCreateRequest request) {
@@ -234,16 +222,4 @@ public class LostItemService {
                 .build();
     }
 
-    private FoundItemSummaryResponse toFoundItemSummaryResponse(FoundItem foundItem) {
-        return FoundItemSummaryResponse.builder()
-                .id(foundItem.getId())
-                .title(foundItem.getTitle())
-                .kind(foundItem.getKind())
-                .imageUrl(foundItem.getImageUrl())
-                .itemStatus(foundItem.getItemStatus())
-                .locationType(foundItem.getLocationType())
-                .associatedBuildingNames(foundItem.getAssociatedBuildingNames())
-                .createdAt(foundItem.getCreatedAt())
-                .build();
-    }
 }
