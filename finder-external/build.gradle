@@ -9,6 +9,7 @@ dependencies {
 
     // Web: AI 모듈(Python 서버)에 이미지 분석 및 벡터 생성을 요청하기 위한 HTTP 클라이언트로 사용합니다.
     implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'com.fasterxml.jackson.core:jackson-databind'
 }
 
 bootJar { enabled = false }
