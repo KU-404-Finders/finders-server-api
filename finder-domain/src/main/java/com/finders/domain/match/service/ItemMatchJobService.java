@@ -21,6 +21,18 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * 매칭 "작업"의 스케줄·조회를 담당하는 오케스트레이터.
+ *
+ * [등록 후]
+ * scheduleFoundItemMatch → Redis PENDING + MatchJobExecutor.submit(비동기)
+ *
+ * [GET /matches]
+ * getFoundItemMatchesResult → Redis 읽기 → FoundItemMatchesResult(CALCULATING/COMPLETED/FAILED)
+ * → Controller가 202/200/503 선택
+ *
+ * 직접 계산하지 않음. 계산은 ItemMatchJobRunner + ItemMatchCalculator.
+ */
 @Service
 @RequiredArgsConstructor
 public class ItemMatchJobService {
@@ -36,6 +48,10 @@ public class ItemMatchJobService {
     private final LostItemRepository lostItemRepository;
     private final ObjectMapper objectMapper;
 
+    /**
+     * 등록 커밋 후 또는 재시도 시 호출.
+     * preparePending 성공 시에만 비동기 워커에 계산을 맡김.
+     */
     public void scheduleFoundItemMatch(Long foundItemId) {
         if (matchJobStore.preparePending(MatchJobItemType.FOUND, foundItemId)) {
             matchJobExecutor.submitFoundItemMatch(foundItemId);
@@ -48,11 +64,16 @@ public class ItemMatchJobService {
         }
     }
 
+    /**
+     * GET /found-items/{id}/matches 가 호출하는 진입점.
+     * DB에 게시글 있는지 확인 후 Redis 스냅샷만 보고 API용 DTO 생성.
+     */
     public FoundItemMatchesResult getFoundItemMatchesResult(Long foundItemId) {
         assertFoundItemExists(foundItemId);
 
         Optional<MatchJobSnapshot> snapshot = matchJobStore.find(MatchJobItemType.FOUND, foundItemId);
         if (snapshot.isEmpty()) {
+            // 예: 기능 추가 전에 만든 글, Redis 만료 등 → 지금 스케줄하고 "계산 중" 응답
             scheduleFoundItemMatch(foundItemId);
             return FoundItemMatchesResult.calculating();
         }
@@ -78,6 +99,7 @@ public class ItemMatchJobService {
         matchJobStore.delete(MatchJobItemType.LOST, lostItemId);
     }
 
+    /** Redis 내부 phase → 클라이언트용 MatchResultStatus */
     private FoundItemMatchesResult toFoundItemResult(Long foundItemId, MatchJobSnapshot snapshot) {
         return switch (snapshot.getPhase()) {
             case PENDING, RUNNING -> FoundItemMatchesResult.calculating();

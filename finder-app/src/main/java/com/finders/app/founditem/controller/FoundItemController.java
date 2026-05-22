@@ -174,6 +174,12 @@ public class FoundItemController {
         return toFoundItemMatchesResponse(result);
     }
 
+    /**
+     * domain이 준 status를 HTTP 코드로 변환.
+     * CALCULATING → 202 (아직 Redis PENDING/RUNNING)
+     * FAILED      → 503 (재시도 스케줄은 ItemMatchJobService가 이미 함)
+     * COMPLETED   → 200 + matches
+     */
     private ResponseEntity<ApiResponse<FoundItemMatchesResult>> toFoundItemMatchesResponse(
             FoundItemMatchesResult result
     ) {

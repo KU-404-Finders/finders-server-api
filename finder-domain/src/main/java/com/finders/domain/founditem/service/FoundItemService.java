@@ -120,6 +120,7 @@ public class FoundItemService {
         FoundItem foundItem = buildFoundItem(user, request, location, imageUrl);
         appendAssociatedBuildings(foundItem, location);
         FoundItem saved = foundItemRepository.save(foundItem);
+        // 매칭 계산은 여기서 하지 않음. 이벤트만 발행 → 커밋 후 리스너가 비동기 스케줄.
         eventPublisher.publishEvent(new FoundItemRegisteredEvent(saved.getId()));
         return toResponse(saved);
     }
@@ -138,10 +139,15 @@ public class FoundItemService {
         }
 
         foundItem.markReturned();
+        // 더 이상 매칭 조회할 필요 없으므로 Redis 스냅샷 삭제
         itemMatchJobService.deleteFoundItemMatchJob(id);
         return toResponse(foundItem);
     }
 
+    /**
+     * GET /found-items/{id}/matches
+     * Redis에 저장된 비동기 매칭 결과를 읽음. 계산은 ItemMatchJobRunner가 담당.
+     */
     @Transactional(readOnly = true)
     public FoundItemMatchesResult getMatches(Long id) {
         return itemMatchJobService.getFoundItemMatchesResult(id);

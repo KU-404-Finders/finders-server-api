@@ -81,6 +81,7 @@ public class LostItemService {
         appendOutdoorPoints(lostItem, request.getOutdoorPoints());
 
         LostItem saved = lostItemRepository.save(lostItem);
+        // 등록 응답은 LostItemResponse만. 매칭은 이벤트 → AFTER_COMMIT → 비동기.
         eventPublisher.publishEvent(new LostItemRegisteredEvent(saved.getId()));
         return toResponse(saved);
     }
@@ -112,6 +113,7 @@ public class LostItemService {
                 .toList();
     }
 
+    /** GET /lost-items/{id}/matches — Redis 스냅샷 조회 (습득물과 동일 패턴) */
     @Transactional(readOnly = true)
     public LostItemMatchesResult getMatches(Long id) {
         return itemMatchJobService.getLostItemMatchesResult(id);

@@ -152,6 +152,7 @@ public class LostItemController {
         return toLostItemMatchesResponse(result);
     }
 
+    /** FoundItemController.toFoundItemMatchesResponse 와 동일 (202/503/200 분기) */
     private ResponseEntity<ApiResponse<LostItemMatchesResult>> toLostItemMatchesResponse(
             LostItemMatchesResult result
     ) {

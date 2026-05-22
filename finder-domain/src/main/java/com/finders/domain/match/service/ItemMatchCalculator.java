@@ -18,6 +18,13 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
+/**
+ * "위치가 비슷한 분실물/습득물 후보"를 실제로 계산하는 클래스.
+ *
+ * 예전 FoundItemService 안에 있던 rankLostItems / rankFoundItems 로직을 여기로 옮김.
+ * ItemMatchJobRunner(비동기 워커)만 이 클래스를 호출합니다.
+ * GET /matches 요청 스레드에서는 Redis 결과만 읽고, 여기서 전체 DB 스캔 안 함.
+ */
 @Service
 @RequiredArgsConstructor
 public class ItemMatchCalculator {
@@ -28,6 +35,10 @@ public class ItemMatchCalculator {
     private final LostItemRepository lostItemRepository;
     private final CampusLocationMatchService locationMatchService;
 
+    /**
+     * 습득물 ID 기준: SEARCHING 분실물 중 위치 점수 상위 N건.
+     * 결과는 Redis에 JSON으로 저장됨 (Runner가 저장).
+     */
     @Transactional(readOnly = true)
     public List<LostItemMatchResponse> calculateForFoundItem(Long foundItemId) {
         FoundItem foundItem = foundItemRepository.findByIdWithAssociatedBuildings(foundItemId)
