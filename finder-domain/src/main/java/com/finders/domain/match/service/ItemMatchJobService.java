@@ -7,7 +7,6 @@ import com.finders.common.dto.founditem.LostItemMatchResponse;
 import com.finders.common.dto.lostitem.FoundItemMatchResponse;
 import com.finders.common.dto.match.FoundItemMatchesResult;
 import com.finders.common.dto.match.LostItemMatchesResult;
-import com.finders.common.enums.MatchJobPhase;
 import com.finders.domain.founditem.repository.FoundItemRepository;
 import com.finders.domain.lostitem.repository.LostItemRepository;
 import com.finders.domain.match.store.MatchJobItemType;
