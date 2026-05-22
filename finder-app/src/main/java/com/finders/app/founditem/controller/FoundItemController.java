@@ -3,10 +3,10 @@ package com.finders.app.founditem.controller;
 import com.finders.app.common.doc.ApiResponseOpenApiExamples;
 import com.finders.common.dto.ApiResponse;
 import com.finders.common.dto.founditem.FoundItemCreateRequest;
-import com.finders.common.dto.founditem.FoundItemCreateResponse;
 import com.finders.common.dto.founditem.FoundItemResponse;
 import com.finders.common.dto.founditem.FoundItemSummaryResponse;
-import com.finders.common.dto.founditem.LostItemMatchResponse;
+import com.finders.common.dto.match.FoundItemMatchesResult;
+import com.finders.common.enums.MatchResultStatus;
 import com.finders.domain.founditem.service.FoundItemService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -107,16 +107,16 @@ public class FoundItemController {
             content = @Content(
                     mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = ApiResponse.class),
-                    examples = @ExampleObject(name = "INDOOR + 매칭", value = ApiResponseOpenApiExamples.FOUND_ITEM_CREATE_200)
+                    examples = @ExampleObject(name = "INDOOR", value = ApiResponseOpenApiExamples.FOUND_ITEM_CREATE_200)
             )
     )
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ApiResponse<FoundItemCreateResponse>> create(
+    public ResponseEntity<ApiResponse<FoundItemResponse>> create(
             Authentication authentication,
             @RequestPart("request") @Valid FoundItemCreateRequest request,
             @RequestPart("image") MultipartFile image
     ) {
-        FoundItemCreateResponse response = foundItemService.create(
+        FoundItemResponse response = foundItemService.create(
                 authentication.getName(),
                 request,
                 image
@@ -126,11 +126,12 @@ public class FoundItemController {
 
     @Operation(
             summary = "습득물 위치 매칭 후보 조회",
-            description = "습득물 ID 기준으로 SEARCHING 상태 분실물 중 위치 유사도 상위 후보를 반환합니다. 인증 없이 호출할 수 있습니다."
+            description = "등록 직후 비동기로 계산된 매칭 결과를 조회합니다. "
+                    + "계산 중이면 202 Accepted와 status=CALCULATING을 반환합니다. 인증 없이 호출할 수 있습니다."
     )
     @io.swagger.v3.oas.annotations.responses.ApiResponse(
             responseCode = "200",
-            description = "조회 성공",
+            description = "계산 완료",
             content = @Content(
                     mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = ApiResponse.class),
@@ -138,6 +139,24 @@ public class FoundItemController {
                             @ExampleObject(name = "후보 있음", value = ApiResponseOpenApiExamples.FOUND_ITEM_MATCHES_200),
                             @ExampleObject(name = "후보 없음", value = ApiResponseOpenApiExamples.FOUND_ITEM_MATCHES_200_EMPTY)
                     }
+            )
+    )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "202",
+            description = "매칭 계산 중",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ApiResponse.class),
+                    examples = @ExampleObject(name = "계산 중", value = ApiResponseOpenApiExamples.FOUND_ITEM_MATCHES_202)
+            )
+    )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "503",
+            description = "매칭 계산 실패 (재시도 중)",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ApiResponse.class),
+                    examples = @ExampleObject(name = "실패", value = ApiResponseOpenApiExamples.FOUND_ITEM_MATCHES_503)
             )
     )
     @io.swagger.v3.oas.annotations.responses.ApiResponse(
@@ -150,9 +169,23 @@ public class FoundItemController {
             )
     )
     @GetMapping("/{id}/matches")
-    public ResponseEntity<ApiResponse<List<LostItemMatchResponse>>> getMatches(@PathVariable Long id) {
-        List<LostItemMatchResponse> responses = foundItemService.getMatches(id);
-        return ResponseEntity.ok(ApiResponse.success(responses, "습득물 위치 매칭 후보 조회 성공"));
+    public ResponseEntity<ApiResponse<FoundItemMatchesResult>> getMatches(@PathVariable Long id) {
+        FoundItemMatchesResult result = foundItemService.getMatches(id);
+        return toFoundItemMatchesResponse(result);
+    }
+
+    private ResponseEntity<ApiResponse<FoundItemMatchesResult>> toFoundItemMatchesResponse(
+            FoundItemMatchesResult result
+    ) {
+        if (result.getStatus() == MatchResultStatus.CALCULATING) {
+            return ResponseEntity.accepted()
+                    .body(ApiResponse.success(result, "매칭 결과를 계산 중입니다."));
+        }
+        if (result.getStatus() == MatchResultStatus.FAILED) {
+            return ResponseEntity.status(503)
+                    .body(ApiResponse.success(result, "매칭 계산에 실패했습니다. 잠시 후 다시 시도해 주세요."));
+        }
+        return ResponseEntity.ok(ApiResponse.success(result, "습득물 위치 매칭 후보 조회 성공"));
     }
 
     @Operation(

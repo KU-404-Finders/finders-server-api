@@ -126,10 +126,9 @@ public final class ApiResponseOpenApiExamples {
                     + "\"updatedAt\":\"2026-05-16T22:33:09.815988\""
                     + "}}";
 
-    /** POST /api/v1/found-items — foundItem + matchedLostItems */
+    /** POST /api/v1/found-items */
     public static final String FOUND_ITEM_CREATE_200 =
             "{\"success\":true,\"message\":\"습득물이 등록되었습니다.\",\"data\":{"
-                    + "\"foundItem\":{"
                     + "\"id\":2,"
                     + "\"userId\":1,"
                     + "\"title\":\"검은 지갑 습득\","
@@ -145,8 +144,13 @@ public final class ApiResponseOpenApiExamples {
                     + "\"associatedBuildingNames\":[\"행정관\"],"
                     + "\"createdAt\":\"2026-05-16T23:00:00\","
                     + "\"updatedAt\":\"2026-05-16T23:00:00\""
-                    + "},"
-                    + "\"matchedLostItems\":["
+                    + "}}";
+
+    /** GET /api/v1/found-items/{id}/matches — 200 COMPLETED */
+    public static final String FOUND_ITEM_MATCHES_200 =
+            "{\"success\":true,\"message\":\"습득물 위치 매칭 후보 조회 성공\",\"data\":{"
+                    + "\"status\":\"COMPLETED\","
+                    + "\"matches\":["
                     + "{"
                     + "\"locationScore\":1.0,"
                     + "\"lostItem\":{"
@@ -161,24 +165,25 @@ public final class ApiResponseOpenApiExamples {
                     + "]"
                     + "}}";
 
-    /** GET /api/v1/found-items/{id}/matches */
-    public static final String FOUND_ITEM_MATCHES_200 =
-            "{\"success\":true,\"message\":\"습득물 위치 매칭 후보 조회 성공\",\"data\":["
-                    + "{"
-                    + "\"locationScore\":1.0,"
-                    + "\"lostItem\":{"
-                    + "\"id\":1,"
-                    + "\"title\":\"검은 지갑 분실\","
-                    + "\"kind\":\"지갑\","
-                    + "\"imageUrl\":\"http://localhost:8080/uploads/lost-items/example.png\","
-                    + "\"itemStatus\":\"SEARCHING\","
-                    + "\"createdAt\":\"2026-05-16T22:33:09.815988\""
-                    + "}"
-                    + "}"
-                    + "]}";
-
     public static final String FOUND_ITEM_MATCHES_200_EMPTY =
-            "{\"success\":true,\"message\":\"습득물 위치 매칭 후보 조회 성공\",\"data\":[]}";
+            "{\"success\":true,\"message\":\"습득물 위치 매칭 후보 조회 성공\",\"data\":{"
+                    + "\"status\":\"COMPLETED\","
+                    + "\"matches\":[]"
+                    + "}}";
+
+    /** GET /api/v1/found-items/{id}/matches — 202 CALCULATING */
+    public static final String FOUND_ITEM_MATCHES_202 =
+            "{\"success\":true,\"message\":\"매칭 결과를 계산 중입니다.\",\"data\":{"
+                    + "\"status\":\"CALCULATING\","
+                    + "\"matches\":[]"
+                    + "}}";
+
+    /** GET /api/v1/found-items/{id}/matches — 503 FAILED */
+    public static final String FOUND_ITEM_MATCHES_503 =
+            "{\"success\":true,\"message\":\"매칭 계산에 실패했습니다. 잠시 후 다시 시도해 주세요.\",\"data\":{"
+                    + "\"status\":\"FAILED\","
+                    + "\"matches\":[]"
+                    + "}}";
 
     public static final String FOUND_ITEM_RETURN_200 =
             "{\"success\":true,\"message\":\"습득물이 반환 완료 처리되었습니다.\",\"data\":{"
@@ -240,10 +245,9 @@ public final class ApiResponseOpenApiExamples {
                     + "\"updatedAt\":\"2026-05-16T22:33:09.815988\""
                     + "}}";
 
-    /** POST /api/v1/lost-items — lostItem + matchedFoundItems */
+    /** POST /api/v1/lost-items */
     public static final String LOST_ITEM_CREATE_200 =
             "{\"success\":true,\"message\":\"분실물이 등록되었습니다.\",\"data\":{"
-                    + "\"lostItem\":{"
                     + "\"id\":2,"
                     + "\"userId\":1,"
                     + "\"title\":\"검은 지갑 분실\","
@@ -255,8 +259,13 @@ public final class ApiResponseOpenApiExamples {
                     + "\"outdoorPoints\":[],"
                     + "\"createdAt\":\"2026-05-16T23:00:00\","
                     + "\"updatedAt\":\"2026-05-16T23:00:00\""
-                    + "},"
-                    + "\"matchedFoundItems\":["
+                    + "}}";
+
+    /** GET /api/v1/lost-items/{id}/matches — 200 COMPLETED */
+    public static final String LOST_ITEM_MATCHES_200 =
+            "{\"success\":true,\"message\":\"분실물 위치 매칭 후보 조회 성공\",\"data\":{"
+                    + "\"status\":\"COMPLETED\","
+                    + "\"matches\":["
                     + "{"
                     + "\"locationScore\":1.0,"
                     + "\"foundItem\":{"
@@ -273,26 +282,25 @@ public final class ApiResponseOpenApiExamples {
                     + "]"
                     + "}}";
 
-    /** GET /api/v1/lost-items/{id}/matches */
-    public static final String LOST_ITEM_MATCHES_200 =
-            "{\"success\":true,\"message\":\"분실물 위치 매칭 후보 조회 성공\",\"data\":["
-                    + "{"
-                    + "\"locationScore\":1.0,"
-                    + "\"foundItem\":{"
-                    + "\"id\":1,"
-                    + "\"title\":\"검은 지갑 습득\","
-                    + "\"kind\":\"지갑\","
-                    + "\"imageUrl\":\"http://localhost:8080/uploads/found-items/example.png\","
-                    + "\"itemStatus\":\"SEARCHING\","
-                    + "\"locationType\":\"INDOOR\","
-                    + "\"associatedBuildingNames\":[\"행정관\"],"
-                    + "\"createdAt\":\"2026-05-16T22:33:09.815988\""
-                    + "}"
-                    + "}"
-                    + "]}";
-
     public static final String LOST_ITEM_MATCHES_200_EMPTY =
-            "{\"success\":true,\"message\":\"분실물 위치 매칭 후보 조회 성공\",\"data\":[]}";
+            "{\"success\":true,\"message\":\"분실물 위치 매칭 후보 조회 성공\",\"data\":{"
+                    + "\"status\":\"COMPLETED\","
+                    + "\"matches\":[]"
+                    + "}}";
+
+    /** GET /api/v1/lost-items/{id}/matches — 202 CALCULATING */
+    public static final String LOST_ITEM_MATCHES_202 =
+            "{\"success\":true,\"message\":\"매칭 결과를 계산 중입니다.\",\"data\":{"
+                    + "\"status\":\"CALCULATING\","
+                    + "\"matches\":[]"
+                    + "}}";
+
+    /** GET /api/v1/lost-items/{id}/matches — 503 FAILED */
+    public static final String LOST_ITEM_MATCHES_503 =
+            "{\"success\":true,\"message\":\"매칭 계산에 실패했습니다. 잠시 후 다시 시도해 주세요.\",\"data\":{"
+                    + "\"status\":\"FAILED\","
+                    + "\"matches\":[]"
+                    + "}}";
 
     public static final String LOST_ITEM_RETURN_200 =
             "{\"success\":true,\"message\":\"분실물이 해결 완료 처리되었습니다.\",\"data\":{"
