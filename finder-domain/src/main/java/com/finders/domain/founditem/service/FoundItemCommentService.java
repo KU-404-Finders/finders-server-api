@@ -1,0 +1,67 @@
+package com.finders.domain.founditem.service;
+
+import com.finders.common.dto.founditem.FoundItemCommentCreateRequest;
+import com.finders.common.dto.founditem.FoundItemCommentResponse;
+import com.finders.domain.founditem.domain.FoundItem;
+import com.finders.domain.founditem.domain.FoundItemComment;
+import com.finders.domain.founditem.repository.FoundItemCommentRepository;
+import com.finders.domain.founditem.repository.FoundItemRepository;
+import com.finders.domain.user.domain.User;
+import com.finders.domain.user.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class FoundItemCommentService {
+
+    private final FoundItemCommentRepository foundItemCommentRepository;
+    private final FoundItemRepository foundItemRepository;
+    private final UserRepository userRepository;
+
+    @Transactional
+    public FoundItemCommentResponse create(String userEmail, Long foundItemId, FoundItemCommentCreateRequest request) {
+        FoundItem foundItem = foundItemRepository.findById(foundItemId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 습득물입니다."));
+
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new IllegalStateException("존재하지 않는 사용자입니다."));
+
+        FoundItemComment comment = FoundItemComment.builder()
+                .foundItem(foundItem)
+                .user(user)
+                .content(request.getContent())
+                .build();
+
+        FoundItemComment saved = foundItemCommentRepository.save(comment);
+        return toResponse(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public List<FoundItemCommentResponse> listByFoundItemId(Long foundItemId) {
+        if (!foundItemRepository.existsById(foundItemId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 습득물입니다.");
+        }
+
+        return foundItemCommentRepository.findByFoundItemIdOrderByCreatedAtAsc(foundItemId)
+                .stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    private FoundItemCommentResponse toResponse(FoundItemComment comment) {
+        User author = comment.getUser();
+        return FoundItemCommentResponse.builder()
+                .id(comment.getId())
+                .authorUserId(author.getId())
+                .authorName(author.getName())
+                .content(comment.getContent())
+                .createdAt(comment.getCreatedAt())
+                .build();
+    }
+}
