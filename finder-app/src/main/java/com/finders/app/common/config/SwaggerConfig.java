@@ -54,8 +54,8 @@ public class SwaggerConfig {
                         .title(API_TITLE)
                         .version(API_VERSION)
                         .description("""
-                                404 Finders 서비스 REST API 명세입니다. 로컬 개발 시 Swagger UI로 요청/응답 스키마를 확인할 수 있습니다.
-                                성공·실패 본문은 공통 객체 ApiResponse(JSON)로 통일되어 있으며, HTTP 상태 코드와 함께 해석하세요."""));
+                                404 Finders 서비스 REST API 명세입니다.
+                                성공·실패 본문은 공통 객체 ApiResponse(JSON)로 통일되어 있으며, HTTP 상태 코드와 함께 해석하세요 채민지씨ㅋ"""));
     }
 
     /**

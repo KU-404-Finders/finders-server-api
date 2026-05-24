@@ -8,6 +8,7 @@ import com.finders.app.common.doc.schema.ApiResponseVoidDoc;
 import com.finders.common.dto.ApiResponse;
 import com.finders.common.dto.lostitem.LostItemCommentCreateRequest;
 import com.finders.common.dto.lostitem.LostItemCommentResponse;
+import com.finders.common.dto.lostitem.LostItemCommentUpdateRequest;
 import com.finders.domain.lostitem.service.LostItemCommentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -128,6 +129,73 @@ public class LostItemCommentController {
     }
 
     @Operation(
+            summary = "분실물 댓글 수정",
+            description = "댓글 작성자만 내용을 수정할 수 있습니다. JWT 필요."
+    )
+    @SecurityRequirement(name = OpenApiConstants.JWT_SCHEME)
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "200",
+                    description = "수정 성공",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ApiResponseLostItemCommentDoc.class)
+                    )
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "필드 검증 실패",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ApiResponseVoidDoc.class),
+                            examples = @ExampleObject(
+                                    name = "검증 실패",
+                                    value = ApiResponseOpenApiExamples.VALIDATION_400
+                            )
+                    )
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "403",
+                    description = "JWT 미인증(Spring 기본 JSON) 또는 작성자 아님(ApiResponse)",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            examples = {
+                                    @ExampleObject(
+                                            name = "미인증",
+                                            value = ApiResponseOpenApiExamples.AUTHENTICATION_REQUIRED_403
+                                    ),
+                                    @ExampleObject(
+                                            name = "작성자 아님",
+                                            value = ApiResponseOpenApiExamples.COMMENT_FORBIDDEN_403
+                                    )
+                            }
+                    )
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "404",
+                    description = "댓글 없음 또는 해당 분실물의 댓글이 아님",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ApiResponseVoidDoc.class),
+                            examples = @ExampleObject(
+                                    name = "댓글 없음",
+                                    value = ApiResponseOpenApiExamples.COMMENT_NOT_FOUND_404
+                            )
+                    )
+            )
+    })
+    @PatchMapping("/{lostItemId}/comments/{commentId}")
+    public ResponseEntity<ApiResponse<LostItemCommentResponse>> update(
+            @PathVariable Long lostItemId,
+            @PathVariable Long commentId,
+            Authentication authentication,
+            @Valid @RequestBody LostItemCommentUpdateRequest request
+    ) {
+        LostItemCommentResponse response = lostItemCommentService.update(authentication.getName(), lostItemId, commentId, request);
+        return ResponseEntity.ok(ApiResponse.success(response, "분실물 댓글이 수정되었습니다."));
+    }
+
+    @Operation(
             summary = "분실물 댓글 삭제",
             description = "댓글 작성자만 삭제할 수 있습니다. JWT 필요."
     )
@@ -153,7 +221,7 @@ public class LostItemCommentController {
                                     ),
                                     @ExampleObject(
                                             name = "작성자 아님",
-                                            value = "{\"success\":false,\"message\":\"작성자만 댓글을 삭제할 수 있습니다.\",\"data\":null,\"errors\":null}"
+                                            value = ApiResponseOpenApiExamples.COMMENT_FORBIDDEN_403
                                     )
                             }
                     )
@@ -166,7 +234,7 @@ public class LostItemCommentController {
                             schema = @Schema(implementation = ApiResponseVoidDoc.class),
                             examples = @ExampleObject(
                                     name = "댓글 없음",
-                                    value = "{\"success\":false,\"message\":\"존재하지 않는 댓글입니다.\",\"data\":null,\"errors\":null}"
+                                    value = ApiResponseOpenApiExamples.COMMENT_NOT_FOUND_404
                             )
                     )
             )
