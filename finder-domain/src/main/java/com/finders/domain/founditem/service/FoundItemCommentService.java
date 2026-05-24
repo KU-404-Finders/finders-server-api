@@ -2,6 +2,7 @@ package com.finders.domain.founditem.service;
 
 import com.finders.common.dto.founditem.FoundItemCommentCreateRequest;
 import com.finders.common.dto.founditem.FoundItemCommentResponse;
+import com.finders.common.dto.founditem.FoundItemCommentUpdateRequest;
 import com.finders.domain.founditem.domain.FoundItem;
 import com.finders.domain.founditem.domain.FoundItemComment;
 import com.finders.domain.founditem.repository.FoundItemCommentRepository;
@@ -20,6 +21,9 @@ import java.util.Objects;
 @Service
 @RequiredArgsConstructor
 public class FoundItemCommentService {
+
+    private static final String COMMENT_NOT_FOUND_MESSAGE = "존재하지 않는 댓글입니다.";
+    private static final String COMMENT_FORBIDDEN_MESSAGE = "작성자만 댓글을 수정하거나 삭제할 수 있습니다.";
 
     private final FoundItemCommentRepository foundItemCommentRepository;
     private final FoundItemRepository foundItemRepository;
@@ -56,19 +60,32 @@ public class FoundItemCommentService {
     }
 
     @Transactional
+    public FoundItemCommentResponse update(
+            String userEmail,
+            Long foundItemId,
+            Long commentId,
+            FoundItemCommentUpdateRequest request
+    ) {
+        FoundItemComment comment = getOwnedComment(userEmail, foundItemId, commentId);
+        comment.updateContent(request.getContent());
+        return toResponse(comment);
+    }
+
+    @Transactional
     public void delete(String userEmail, Long foundItemId, Long commentId) {
-        FoundItemComment comment = foundItemCommentRepository.findById(commentId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 댓글입니다."));
-
-        if (!Objects.equals(comment.getFoundItem().getId(), foundItemId)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 댓글입니다.");
-        }
-
-        if (!comment.getUser().getEmail().equals(userEmail)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "작성자만 댓글을 삭제할 수 있습니다.");
-        }
-
+        FoundItemComment comment = getOwnedComment(userEmail, foundItemId, commentId);
         foundItemCommentRepository.delete(comment);
+    }
+
+    private FoundItemComment getOwnedComment(String userEmail, Long foundItemId, Long commentId) {
+        FoundItemComment comment = foundItemCommentRepository.findByIdAndFoundItemId(commentId, foundItemId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, COMMENT_NOT_FOUND_MESSAGE));
+
+        if (!Objects.equals(comment.getUser().getEmail(), userEmail)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, COMMENT_FORBIDDEN_MESSAGE);
+        }
+
+        return comment;
     }
 
     private FoundItemCommentResponse toResponse(FoundItemComment comment) {
