@@ -1,11 +1,8 @@
 package com.finders.domain.match.service;
 
 import tools.jackson.databind.json.JsonMapper;
-import com.finders.common.dto.founditem.LostItemMatchResponse;
-import com.finders.common.dto.lostitem.FoundItemMatchResponse;
 import com.finders.common.dto.match.FoundItemMatchesResult;
 import com.finders.common.dto.match.LostItemMatchesResult;
-import com.finders.common.enums.MatchJobPhase;
 import com.finders.common.enums.MatchResultStatus;
 import com.finders.domain.founditem.repository.FoundItemRepository;
 import com.finders.domain.lostitem.repository.LostItemRepository;
@@ -80,7 +77,7 @@ class ItemMatchJobServiceTest {
     }
 
     @Test
-    void getFoundItemMatchesResult_returnsCompletedMatches() throws Exception {
+    void getFoundItemMatchesResult_returnsCompletedMatches() {
         String json = jsonMapper.writeValueAsString(List.of());
 
         when(foundItemRepository.existsById(1L)).thenReturn(true);

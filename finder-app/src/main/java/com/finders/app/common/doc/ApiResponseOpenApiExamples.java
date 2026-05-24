@@ -433,4 +433,10 @@ public final class ApiResponseOpenApiExamples {
 
     public static final String LOST_ITEM_CONFLICT_409 =
             "{\"success\":false,\"message\":\"이미 해결 완료된 분실물입니다.\",\"data\":null,\"errors\":null}";
+
+    public static final String COMMENT_NOT_FOUND_404 =
+            "{\"success\":false,\"message\":\"존재하지 않는 댓글입니다.\",\"data\":null,\"errors\":null}";
+
+    public static final String COMMENT_FORBIDDEN_403 =
+            "{\"success\":false,\"message\":\"작성자만 댓글을 수정하거나 삭제할 수 있습니다.\",\"data\":null,\"errors\":null}";
 }

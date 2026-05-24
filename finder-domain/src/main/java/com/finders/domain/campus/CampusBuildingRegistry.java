@@ -76,11 +76,11 @@ public class CampusBuildingRegistry {
             JsonNode buildingsNode = requireArray(root, "buildings");
             Set<Integer> buildingIds = new HashSet<>();
             for (JsonNode buildingNode : buildingsNode) {
-                int id = requireInt(buildingNode, "id");
+                int id = requireInt(buildingNode);
                 if (!buildingIds.add(id)) {
                     throw new IllegalStateException("중복된 건물 id입니다: " + id);
                 }
-                String name = requireText(buildingNode, "name");
+                String name = requireText(buildingNode);
                 int aboveGroundLevels = buildingNode.path("building:levels").asInt(1);
                 int undergroundLevels = buildingNode.path("building:levels:underground").asInt(0);
                 List<double[]> ring = parseBoundaryRing(requireArray(buildingNode, "coordinate"));
@@ -130,19 +130,19 @@ public class CampusBuildingRegistry {
         return node;
     }
 
-    private int requireInt(JsonNode parent, String fieldName) {
-        JsonNode node = parent.get(fieldName);
+    private int requireInt(JsonNode parent) {
+        JsonNode node = parent.get("id");
         if (node == null || !node.canConvertToInt()) {
-            throw new IllegalStateException("필수 정수 필드가 없거나 정수가 아닙니다: " + fieldName);
+            throw new IllegalStateException("필수 정수 필드가 없거나 정수가 아닙니다: " + "id");
         }
         return node.asInt();
     }
 
-    private String requireText(JsonNode parent, String fieldName) {
-        JsonNode node = parent.get(fieldName);
-        if (node == null || !node.isTextual() || node.asText().isBlank()) {
-            throw new IllegalStateException("필수 문자열 필드가 없거나 비어 있습니다: " + fieldName);
+    private String requireText(JsonNode parent) {
+        JsonNode node = parent.get("name");
+        if (node == null || !node.isString() || node.asString().isBlank()) {
+            throw new IllegalStateException("필수 문자열 필드가 없거나 비어 있습니다: " + "name");
         }
-        return node.asText();
+        return node.asString();
     }
 }
