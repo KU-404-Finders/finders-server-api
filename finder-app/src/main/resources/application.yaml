@@ -41,6 +41,7 @@ springdoc:
   packages-to-scan: com.finders
   swagger-ui:
     path: /swagger-ui.html
+    operations-sorter: method
 
 jwt:
   # HMAC-SHA256 알고리즘을 사용하려면 Secret Key가 최소 32바이트(256비트) 이상이어야 함

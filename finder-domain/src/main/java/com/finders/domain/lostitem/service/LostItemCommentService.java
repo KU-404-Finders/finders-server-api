@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -52,6 +53,22 @@ public class LostItemCommentService {
                 .stream()
                 .map(this::toResponse)
                 .toList();
+    }
+
+    @Transactional
+    public void delete(String userEmail, Long lostItemId, Long commentId) {
+        LostItemComment comment = lostItemCommentRepository.findById(commentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 댓글입니다."));
+
+        if (!Objects.equals(comment.getLostItem().getId(), lostItemId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 댓글입니다.");
+        }
+
+        if (!comment.getUser().getEmail().equals(userEmail)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "작성자만 댓글을 삭제할 수 있습니다.");
+        }
+
+        lostItemCommentRepository.delete(comment);
     }
 
     private LostItemCommentResponse toResponse(LostItemComment comment) {
