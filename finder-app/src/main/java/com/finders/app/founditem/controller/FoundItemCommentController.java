@@ -44,7 +44,17 @@ public class FoundItemCommentController {
                     description = "조회 성공",
                     content = @Content(
                             mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            schema = @Schema(implementation = ApiResponseFoundItemCommentListDoc.class)
+                            schema = @Schema(implementation = ApiResponseFoundItemCommentListDoc.class),
+                            examples = {
+                                    @ExampleObject(
+                                            name = "목록 있음",
+                                            value = ApiResponseOpenApiExamples.FOUND_ITEM_COMMENT_LIST_200
+                                    ),
+                                    @ExampleObject(
+                                            name = "목록 없음",
+                                            value = ApiResponseOpenApiExamples.FOUND_ITEM_COMMENT_LIST_200_EMPTY
+                                    )
+                            }
                     )
             ),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(
@@ -79,7 +89,11 @@ public class FoundItemCommentController {
                     description = "작성 성공",
                     content = @Content(
                             mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            schema = @Schema(implementation = ApiResponseFoundItemCommentDoc.class)
+                            schema = @Schema(implementation = ApiResponseFoundItemCommentDoc.class),
+                            examples = @ExampleObject(
+                                    name = "성공",
+                                    value = ApiResponseOpenApiExamples.FOUND_ITEM_COMMENT_CREATE_200
+                            )
                     )
             ),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(
@@ -139,7 +153,11 @@ public class FoundItemCommentController {
                     description = "수정 성공",
                     content = @Content(
                             mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            schema = @Schema(implementation = ApiResponseFoundItemCommentDoc.class)
+                            schema = @Schema(implementation = ApiResponseFoundItemCommentDoc.class),
+                            examples = @ExampleObject(
+                                    name = "성공",
+                                    value = ApiResponseOpenApiExamples.FOUND_ITEM_COMMENT_UPDATE_200
+                            )
                     )
             ),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(
@@ -206,7 +224,11 @@ public class FoundItemCommentController {
                     description = "삭제 성공",
                     content = @Content(
                             mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            schema = @Schema(implementation = ApiResponseVoidDoc.class)
+                            schema = @Schema(implementation = ApiResponseVoidDoc.class),
+                            examples = @ExampleObject(
+                                    name = "성공",
+                                    value = ApiResponseOpenApiExamples.FOUND_ITEM_COMMENT_DELETE_200
+                            )
                     )
             ),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(
