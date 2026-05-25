@@ -10,6 +10,7 @@ import com.finders.common.dto.ApiResponse;
 import com.finders.common.dto.lostitem.LostItemCreateRequest;
 import com.finders.common.dto.lostitem.LostItemResponse;
 import com.finders.common.dto.lostitem.LostItemSummaryResponse;
+import com.finders.common.dto.lostitem.LostItemUpdateRequest;
 import com.finders.common.dto.match.LostItemMatchesResult;
 import com.finders.common.enums.MatchResultStatus;
 import com.finders.domain.lostitem.service.LostItemService;
@@ -253,6 +254,202 @@ public class LostItemController {
                     .body(ApiResponse.success(result, "매칭 계산에 실패했습니다. 잠시 후 다시 시도해 주세요."));
         }
         return ResponseEntity.ok(ApiResponse.success(result, "분실물 위치 매칭 후보 조회 성공"));
+    }
+
+    @Operation(
+            summary = "분실물 수정",
+            description = "multipart/form-data로 request(JSON)와 image(선택)를 전송합니다. "
+                    + "새 image를 내면 기존 로컬 이미지 파일은 삭제되고 URL이 교체됩니다. "
+                    + "SEARCHING 상태·작성자만 수정 가능. JWT 필요."
+    )
+    @SecurityRequirement(name = OpenApiConstants.JWT_SCHEME)
+    @Parameters({
+            @Parameter(
+                    name = "request",
+                    description = "분실물 수정 JSON (LostItemUpdateRequest)",
+                    required = true,
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = LostItemUpdateRequest.class)
+                    )
+            ),
+            @Parameter(
+                    name = "image",
+                    description = "분실물 사진 (선택, JPEG/PNG/WEBP, 최대 10MB)",
+                    required = false,
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_OCTET_STREAM_VALUE,
+                            schema = @Schema(type = "string", format = "binary")
+                    )
+            )
+    })
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "200",
+                    description = "수정 성공",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ApiResponseLostItemResponseDoc.class),
+                            examples = @ExampleObject(
+                                    name = "성공",
+                                    value = ApiResponseOpenApiExamples.LOST_ITEM_UPDATE_200
+                            )
+                    )
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "이미지·위치·검증 오류",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ApiResponseVoidDoc.class),
+                            examples = {
+                                    @ExampleObject(
+                                            name = "이미지 용량 초과",
+                                            value = ApiResponseOpenApiExamples.LOST_ITEM_CREATE_400_IMAGE_SIZE
+                                    ),
+                                    @ExampleObject(
+                                            name = "이미지 형식 오류",
+                                            value = ApiResponseOpenApiExamples.LOST_ITEM_CREATE_400_IMAGE_TYPE
+                                    ),
+                                    @ExampleObject(
+                                            name = "필드 검증 실패",
+                                            value = ApiResponseOpenApiExamples.LOST_ITEM_CREATE_400_VALIDATION
+                                    ),
+                                    @ExampleObject(
+                                            name = "위치 미입력",
+                                            value = ApiResponseOpenApiExamples.LOST_ITEM_CREATE_400_LOCATIONS_REQUIRED
+                                    ),
+                                    @ExampleObject(
+                                            name = "캠퍼스 경계 밖",
+                                            value = ApiResponseOpenApiExamples.LOST_ITEM_CREATE_400_LOCATION_CAMPUS
+                                    ),
+                                    @ExampleObject(
+                                            name = "미등록 건물",
+                                            value = ApiResponseOpenApiExamples.LOST_ITEM_CREATE_400_LOCATION_BUILDING
+                                    )
+                            }
+                    )
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "403",
+                    description = "JWT 미인증 또는 작성자 아님",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            examples = {
+                                    @ExampleObject(
+                                            name = "미인증",
+                                            value = ApiResponseOpenApiExamples.AUTHENTICATION_REQUIRED_403
+                                    ),
+                                    @ExampleObject(
+                                            name = "작성자 아님",
+                                            value = ApiResponseOpenApiExamples.LOST_ITEM_MODIFY_FORBIDDEN_403
+                                    )
+                            }
+                    )
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "404",
+                    description = "분실물 없음",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ApiResponseVoidDoc.class),
+                            examples = @ExampleObject(
+                                    name = "없음",
+                                    value = ApiResponseOpenApiExamples.LOST_ITEM_NOT_FOUND_404
+                            )
+                    )
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "409",
+                    description = "이미 해결 완료",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ApiResponseVoidDoc.class),
+                            examples = @ExampleObject(
+                                    name = "충돌",
+                                    value = ApiResponseOpenApiExamples.LOST_ITEM_MODIFY_CONFLICT_409
+                            )
+                    )
+            )
+    })
+    @PatchMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<LostItemResponse>> update(
+            @PathVariable Long id,
+            Authentication authentication,
+            @RequestPart("request") @Valid LostItemUpdateRequest request,
+            @RequestPart(value = "image", required = false) MultipartFile image
+    ) {
+        LostItemResponse response = lostItemService.update(authentication.getName(), id, request, image);
+        return ResponseEntity.ok(ApiResponse.success(response, "분실물이 수정되었습니다."));
+    }
+
+    @Operation(
+            summary = "분실물 삭제",
+            description = "작성자만 SEARCHING 상태 분실물을 삭제합니다. 댓글·매칭 job·이미지 파일도 함께 정리합니다. JWT 필요."
+    )
+    @SecurityRequirement(name = OpenApiConstants.JWT_SCHEME)
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "200",
+                    description = "삭제 성공",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ApiResponseVoidDoc.class),
+                            examples = @ExampleObject(
+                                    name = "성공",
+                                    value = ApiResponseOpenApiExamples.LOST_ITEM_DELETE_200
+                            )
+                    )
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "403",
+                    description = "JWT 미인증 또는 작성자 아님",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            examples = {
+                                    @ExampleObject(
+                                            name = "미인증",
+                                            value = ApiResponseOpenApiExamples.AUTHENTICATION_REQUIRED_403
+                                    ),
+                                    @ExampleObject(
+                                            name = "작성자 아님",
+                                            value = ApiResponseOpenApiExamples.LOST_ITEM_MODIFY_FORBIDDEN_403
+                                    )
+                            }
+                    )
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "404",
+                    description = "분실물 없음",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ApiResponseVoidDoc.class),
+                            examples = @ExampleObject(
+                                    name = "없음",
+                                    value = ApiResponseOpenApiExamples.LOST_ITEM_NOT_FOUND_404
+                            )
+                    )
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "409",
+                    description = "이미 해결 완료",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ApiResponseVoidDoc.class),
+                            examples = @ExampleObject(
+                                    name = "충돌",
+                                    value = ApiResponseOpenApiExamples.LOST_ITEM_MODIFY_CONFLICT_409
+                            )
+                    )
+            )
+    })
+    @DeleteMapping("/{id}")
+    public ResponseEntity<ApiResponse<Void>> delete(
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        lostItemService.delete(authentication.getName(), id);
+        return ResponseEntity.ok(ApiResponse.success(null, "분실물이 삭제되었습니다."));
     }
 
     @Operation(
