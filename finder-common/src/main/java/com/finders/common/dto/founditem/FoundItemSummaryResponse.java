@@ -9,7 +9,7 @@ import lombok.Getter;
 import java.time.LocalDateTime;
 import java.util.List;
 
-@Schema(name = "FoundItemSummaryResponse", description = "습득물 목록(건물별) 응답")
+@Schema(name = "FoundItemSummaryResponse", description = "습득물 목록 응답")
 @Getter
 @Builder
 public class FoundItemSummaryResponse {
