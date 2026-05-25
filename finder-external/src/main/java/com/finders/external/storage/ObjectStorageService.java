@@ -9,4 +9,10 @@ public interface ObjectStorageService {
      * @return 클라이언트가 접근할 이미지 URL
      */
     String upload(byte[] data, String contentType, String keyPrefix);
+
+    /**
+     * {@link #upload}로 반환된 public URL에 해당하는 로컬 파일을 삭제합니다.
+     * URL이 null/blank이거나 이 스토리지가 발급한 URL이 아니면 no-op.
+     */
+    void deleteIfExists(String publicUrl);
 }
