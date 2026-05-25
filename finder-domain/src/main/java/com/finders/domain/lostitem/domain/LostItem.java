@@ -76,4 +76,14 @@ public class LostItem extends BaseTimeEntity {
         }
         this.itemStatus = ItemStatus.RETURNED;
     }
+
+    public void updateDetails(String title, String kind, String content) {
+        this.title = title;
+        this.kind = kind;
+        this.content = content;
+    }
+
+    public void updateImageUrl(String imageUrl) {
+        this.imageUrl = imageUrl;
+    }
 }
