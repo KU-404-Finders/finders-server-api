@@ -7,6 +7,7 @@ import com.finders.domain.campus.CampusLocationValidator;
 import com.finders.domain.lostitem.domain.LostItem;
 import com.finders.domain.lostitem.domain.LostItemIndoorSpot;
 import com.finders.domain.lostitem.domain.LostItemOutdoorPoint;
+import com.finders.domain.lostitem.repository.LostItemCommentRepository;
 import com.finders.domain.lostitem.repository.LostItemRepository;
 import com.finders.domain.match.event.LostItemRegisteredEvent;
 import com.finders.domain.match.service.ItemMatchJobService;
@@ -23,6 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -37,7 +39,12 @@ public class LostItemService {
             "image/webp"
     );
 
+    private static final String NOT_FOUND_MESSAGE = "존재하지 않는 분실물입니다.";
+    private static final String FORBIDDEN_MESSAGE = "작성자만 분실물을 수정하거나 삭제할 수 있습니다.";
+    private static final String CONFLICT_MESSAGE = "이미 해결 완료된 분실물은 수정·삭제할 수 없습니다.";
+
     private final LostItemRepository lostItemRepository;
+    private final LostItemCommentRepository lostItemCommentRepository;
     private final UserRepository userRepository;
     private final CampusLocationValidator campusLocationValidator;
     private final ObjectStorageService objectStorageService;
@@ -47,7 +54,7 @@ public class LostItemService {
     @Transactional(readOnly = true)
     public LostItemResponse getById(Long id) {
         LostItem lostItem = lostItemRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 분실물입니다."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, NOT_FOUND_MESSAGE));
         return toResponse(lostItem);
     }
 
@@ -87,6 +94,47 @@ public class LostItemService {
     }
 
     @Transactional
+    public LostItemResponse update(String userEmail, Long id, LostItemUpdateRequest request, MultipartFile image) {
+        LostItem lostItem = getOwnedSearchingLostItem(userEmail, id);
+
+        validateLocations(request);
+
+        lostItem.updateDetails(request.getTitle(), request.getKind(), request.getContent());
+
+        String previousImageUrl = lostItem.getImageUrl();
+
+        if (image != null && !image.isEmpty()) {
+            validateImage(image);
+            String imageUrl = objectStorageService.upload(
+                    readImageBytes(image),
+                    image.getContentType(),
+                    "lost-items/" + UUID.randomUUID()
+            );
+            lostItem.updateImageUrl(imageUrl);
+            objectStorageService.deleteIfExists(previousImageUrl);
+        }
+
+        lostItem.getIndoorSpots().clear();
+        lostItem.getOutdoorPoints().clear();
+        appendIndoorSpots(lostItem, request.getIndoorSpots());
+        appendOutdoorPoints(lostItem, request.getOutdoorPoints());
+
+        eventPublisher.publishEvent(new LostItemRegisteredEvent(id));
+        return toResponse(lostItem);
+    }
+
+    @Transactional
+    public void delete(String userEmail, Long id) {
+        LostItem lostItem = getOwnedSearchingLostItem(userEmail, id);
+
+        objectStorageService.deleteIfExists(lostItem.getImageUrl());
+
+        lostItemCommentRepository.deleteByLostItemId(id);
+        itemMatchJobService.deleteLostItemMatchJob(id);
+        lostItemRepository.delete(lostItem);
+    }
+
+    @Transactional
     public LostItemResponse completeReturn(String userEmail, Long id) {
         LostItem lostItem = lostItemRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 분실물입니다."));
@@ -113,19 +161,47 @@ public class LostItemService {
                 .toList();
     }
 
-    /** GET /lost-items/{id}/matches — Redis 스냅샷 조회 (습득물과 동일 패턴) */
+    /**
+     * GET /lost-items/{id}/matches — Redis 스냅샷 조회 (습득물과 동일 패턴)
+     */
     @Transactional(readOnly = true)
     public LostItemMatchesResult getMatches(Long id) {
         return itemMatchJobService.getLostItemMatchesResult(id);
     }
 
+    private LostItem getOwnedSearchingLostItem(String userEmail, Long id) {
+        LostItem lostItem = lostItemRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, NOT_FOUND_MESSAGE));
+
+        if (!Objects.equals(lostItem.getUser().getEmail(), userEmail)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, FORBIDDEN_MESSAGE);
+        }
+
+        if (lostItem.getItemStatus() != ItemStatus.SEARCHING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, CONFLICT_MESSAGE);
+        }
+
+        return lostItem;
+    }
+
     private void validateLocations(LostItemCreateRequest request) {
-        List<LostItemIndoorRequest> indoor = request.getIndoorSpots() != null ? request.getIndoorSpots() : List.of();
+        validateLocations(request.getIndoorSpots(), request.getOutdoorPoints());
+    }
+
+    private void validateLocations(LostItemUpdateRequest request) {
+        validateLocations(request.getIndoorSpots(), request.getOutdoorPoints());
+    }
+
+    private void validateLocations(
+            List<LostItemIndoorRequest> indoorSpots,
+            List<LostItemOutdoorRequest> outdoorPoints
+    ) {
+        List<LostItemIndoorRequest> indoor = indoorSpots != null ? indoorSpots : List.of();
         for (LostItemIndoorRequest spot : indoor) {
             campusLocationValidator.validateIndoorSpot(spot.getBuildingName(), spot.getFloor());
         }
 
-        List<LostItemOutdoorRequest> outdoor = request.getOutdoorPoints() != null ? request.getOutdoorPoints() : List.of();
+        List<LostItemOutdoorRequest> outdoor = outdoorPoints != null ? outdoorPoints : List.of();
         for (LostItemOutdoorRequest point : outdoor) {
             campusLocationValidator.validateOutdoorCoordinate(point.getLatitude(), point.getLongitude());
         }
