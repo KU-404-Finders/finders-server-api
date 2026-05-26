@@ -25,10 +25,14 @@ public class ItemMatchJobEventListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onFoundItemRegistered(FoundItemRegisteredEvent event) {
         itemMatchJobService.scheduleFoundItemMatch(event.foundItemId());
+        // 최근 30일·SEARCHING 분실물만 매칭 캐시 갱신
+        itemMatchJobService.rescheduleSearchingLostItemMatches();
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onLostItemRegistered(LostItemRegisteredEvent event) {
         itemMatchJobService.scheduleLostItemMatch(event.lostItemId());
+        // 최근 30일·SEARCHING 습득물만 매칭 캐시 갱신
+        itemMatchJobService.rescheduleSearchingFoundItemMatches();
     }
 }

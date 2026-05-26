@@ -5,6 +5,7 @@ import com.finders.common.enums.ItemStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 import lombok.Getter;
+import lombok.extern.jackson.Jacksonized;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -12,6 +13,7 @@ import java.util.List;
 @Schema(name = "FoundItemSummaryResponse", description = "습득물 목록 응답")
 @Getter
 @Builder
+@Jacksonized
 public class FoundItemSummaryResponse {
 
     @Schema(description = "습득물 ID", example = "1")

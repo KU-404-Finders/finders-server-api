@@ -7,6 +7,7 @@ import com.finders.common.dto.founditem.LostItemMatchResponse;
 import com.finders.common.dto.lostitem.FoundItemMatchResponse;
 import com.finders.common.dto.match.FoundItemMatchesResult;
 import com.finders.common.dto.match.LostItemMatchesResult;
+import com.finders.common.enums.ItemStatus;
 import com.finders.domain.founditem.repository.FoundItemRepository;
 import com.finders.domain.lostitem.repository.LostItemRepository;
 import com.finders.domain.match.store.MatchJobItemType;
@@ -17,6 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -35,6 +37,9 @@ import java.util.Optional;
 @Service
 @RequiredArgsConstructor
 public class ItemMatchJobService {
+
+    /** 반대 유형 게시글 매칭 재스케줄 시 조회 기간 (등록일 기준) */
+    static final int OPPOSITE_MATCH_RESCHEDULE_DAYS = 30;
 
     private static final TypeReference<List<LostItemMatchResponse>> FOUND_ITEM_MATCHES_TYPE =
             new TypeReference<>() {};
@@ -61,6 +66,34 @@ public class ItemMatchJobService {
         if (matchJobStore.preparePending(MatchJobItemType.LOST, lostItemId)) {
             matchJobExecutor.submitLostItemMatch(lostItemId);
         }
+    }
+
+    /**
+     * 반대 유형 게시글이 새로 등록되면, 최근 {@value OPPOSITE_MATCH_RESCHEDULE_DAYS}일 이내·SEARCHING 글만
+     * 매칭을 다시 계산합니다. (예: 습득물만 있을 때 빈 matches로 끝난 뒤 분실물이 추가된 경우)
+     */
+    public void rescheduleSearchingFoundItemMatches() {
+        LocalDateTime createdAtFrom = oppositeMatchRescheduleCutoff();
+        foundItemRepository
+                .findByItemStatusAndCreatedAtGreaterThanEqualOrderByCreatedAtDesc(
+                        ItemStatus.SEARCHING, createdAtFrom)
+                .stream()
+                .map(foundItem -> foundItem.getId())
+                .forEach(this::scheduleFoundItemMatch);
+    }
+
+    public void rescheduleSearchingLostItemMatches() {
+        LocalDateTime createdAtFrom = oppositeMatchRescheduleCutoff();
+        lostItemRepository
+                .findByItemStatusAndCreatedAtGreaterThanEqualOrderByCreatedAtDesc(
+                        ItemStatus.SEARCHING, createdAtFrom)
+                .stream()
+                .map(lostItem -> lostItem.getId())
+                .forEach(this::scheduleLostItemMatch);
+    }
+
+    private static LocalDateTime oppositeMatchRescheduleCutoff() {
+        return LocalDateTime.now().minusDays(OPPOSITE_MATCH_RESCHEDULE_DAYS);
     }
 
     /**
