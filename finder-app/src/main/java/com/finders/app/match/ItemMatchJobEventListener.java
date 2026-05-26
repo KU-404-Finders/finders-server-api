@@ -1,6 +1,8 @@
 package com.finders.app.match;
 
+import com.finders.domain.match.event.FoundItemMatchingInvalidatedEvent;
 import com.finders.domain.match.event.FoundItemRegisteredEvent;
+import com.finders.domain.match.event.LostItemMatchingInvalidatedEvent;
 import com.finders.domain.match.event.LostItemRegisteredEvent;
 import com.finders.domain.match.service.ItemMatchJobService;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +35,16 @@ public class ItemMatchJobEventListener {
     public void onLostItemRegistered(LostItemRegisteredEvent event) {
         itemMatchJobService.scheduleLostItemMatch(event.lostItemId());
         // 최근 30일·SEARCHING 습득물만 매칭 캐시 갱신
+        itemMatchJobService.rescheduleSearchingFoundItemMatches();
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onFoundItemMatchingInvalidated(FoundItemMatchingInvalidatedEvent event) {
+        itemMatchJobService.rescheduleSearchingLostItemMatches();
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onLostItemMatchingInvalidated(LostItemMatchingInvalidatedEvent event) {
         itemMatchJobService.rescheduleSearchingFoundItemMatches();
     }
 }

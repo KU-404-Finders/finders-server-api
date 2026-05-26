@@ -135,7 +135,8 @@ public class ItemMatchJobService {
     private FoundItemMatchesResult toFoundItemResult(Long foundItemId, MatchJobSnapshot snapshot) {
         return switch (snapshot.getPhase()) {
             case PENDING, RUNNING -> FoundItemMatchesResult.calculating();
-            case COMPLETED -> FoundItemMatchesResult.completed(readFoundItemMatches(snapshot.getMatchesJson()));
+            case COMPLETED -> FoundItemMatchesResult.completed(
+                    filterActiveLostItemMatches(readFoundItemMatches(snapshot.getMatchesJson())));
             case FAILED -> {
                 scheduleFoundItemMatch(foundItemId);
                 yield FoundItemMatchesResult.failed();
@@ -146,12 +147,32 @@ public class ItemMatchJobService {
     private LostItemMatchesResult toLostItemResult(Long lostItemId, MatchJobSnapshot snapshot) {
         return switch (snapshot.getPhase()) {
             case PENDING, RUNNING -> LostItemMatchesResult.calculating();
-            case COMPLETED -> LostItemMatchesResult.completed(readLostItemMatches(snapshot.getMatchesJson()));
+            case COMPLETED -> LostItemMatchesResult.completed(
+                    filterActiveFoundItemMatches(readLostItemMatches(snapshot.getMatchesJson())));
             case FAILED -> {
                 scheduleLostItemMatch(lostItemId);
                 yield LostItemMatchesResult.failed();
             }
         };
+    }
+
+    /** Redis 캐시에 남은 삭제·완료 처리된 후보를 API 응답에서 제외 (재계산 완료 전 방어) */
+    private List<LostItemMatchResponse> filterActiveLostItemMatches(List<LostItemMatchResponse> matches) {
+        return matches.stream()
+                .filter(match -> match.getLostItem() != null && match.getLostItem().getId() != null)
+                .filter(match -> lostItemRepository.findById(match.getLostItem().getId())
+                        .filter(item -> item.getItemStatus() == ItemStatus.SEARCHING)
+                        .isPresent())
+                .toList();
+    }
+
+    private List<FoundItemMatchResponse> filterActiveFoundItemMatches(List<FoundItemMatchResponse> matches) {
+        return matches.stream()
+                .filter(match -> match.getFoundItem() != null && match.getFoundItem().getId() != null)
+                .filter(match -> foundItemRepository.findById(match.getFoundItem().getId())
+                        .filter(item -> item.getItemStatus() == ItemStatus.SEARCHING)
+                        .isPresent())
+                .toList();
     }
 
     private List<LostItemMatchResponse> readFoundItemMatches(String matchesJson) {

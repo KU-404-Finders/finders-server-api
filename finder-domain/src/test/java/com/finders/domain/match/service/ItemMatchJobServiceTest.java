@@ -113,6 +113,34 @@ class ItemMatchJobServiceTest {
     }
 
     @Test
+    void getLostItemMatchesResult_excludesDeletedOrCompletedFoundItemsFromCache() {
+        FoundItemMatchResponse match = FoundItemMatchResponse.builder()
+                .locationScore(1.0)
+                .foundItem(FoundItemSummaryResponse.builder()
+                        .id(99L)
+                        .title("삭제된 습득물")
+                        .kind("지갑")
+                        .imageUrl("http://localhost/uploads/x.jpg")
+                        .itemStatus(ItemStatus.SEARCHING)
+                        .locationType(FoundLocationType.INDOOR)
+                        .associatedBuildingNames(List.of("행정관"))
+                        .createdAt(LocalDateTime.parse("2026-05-26T09:38:52.801718"))
+                        .build())
+                .build();
+        String json = jsonMapper.writeValueAsString(List.of(match));
+
+        when(lostItemRepository.existsById(1L)).thenReturn(true);
+        when(foundItemRepository.findById(99L)).thenReturn(Optional.empty());
+        when(matchJobStore.find(MatchJobItemType.LOST, 1L))
+                .thenReturn(Optional.of(MatchJobSnapshot.completed(json)));
+
+        LostItemMatchesResult result = itemMatchJobService.getLostItemMatchesResult(1L);
+
+        assertThat(result.getStatus()).isEqualTo(MatchResultStatus.COMPLETED);
+        assertThat(result.getMatches()).isEmpty();
+    }
+
+    @Test
     void getLostItemMatchesResult_returnsCompletedWithNonEmptyMatches() {
         FoundItemMatchResponse match = FoundItemMatchResponse.builder()
                 .locationScore(1.0)
@@ -129,7 +157,11 @@ class ItemMatchJobServiceTest {
                 .build();
         String json = jsonMapper.writeValueAsString(List.of(match));
 
+        FoundItem activeFoundItem = mock(FoundItem.class);
+        when(activeFoundItem.getItemStatus()).thenReturn(ItemStatus.SEARCHING);
+
         when(lostItemRepository.existsById(1L)).thenReturn(true);
+        when(foundItemRepository.findById(1L)).thenReturn(Optional.of(activeFoundItem));
         when(matchJobStore.find(MatchJobItemType.LOST, 1L))
                 .thenReturn(Optional.of(MatchJobSnapshot.completed(json)));
 

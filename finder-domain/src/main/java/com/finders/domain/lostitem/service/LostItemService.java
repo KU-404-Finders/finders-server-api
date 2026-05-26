@@ -9,6 +9,7 @@ import com.finders.domain.lostitem.domain.LostItemIndoorSpot;
 import com.finders.domain.lostitem.domain.LostItemOutdoorPoint;
 import com.finders.domain.lostitem.repository.LostItemCommentRepository;
 import com.finders.domain.lostitem.repository.LostItemRepository;
+import com.finders.domain.match.event.LostItemMatchingInvalidatedEvent;
 import com.finders.domain.match.event.LostItemRegisteredEvent;
 import com.finders.domain.match.service.ItemMatchJobService;
 import com.finders.domain.user.domain.User;
@@ -132,6 +133,7 @@ public class LostItemService {
         lostItemCommentRepository.deleteByLostItemId(id);
         itemMatchJobService.deleteLostItemMatchJob(id);
         lostItemRepository.delete(lostItem);
+        eventPublisher.publishEvent(new LostItemMatchingInvalidatedEvent(id));
     }
 
     @Transactional
@@ -149,6 +151,7 @@ public class LostItemService {
 
         lostItem.markReturned();
         itemMatchJobService.deleteLostItemMatchJob(id);
+        eventPublisher.publishEvent(new LostItemMatchingInvalidatedEvent(id));
         return toResponse(lostItem);
     }
 
