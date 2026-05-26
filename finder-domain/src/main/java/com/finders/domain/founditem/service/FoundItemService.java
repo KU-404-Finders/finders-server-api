@@ -14,6 +14,7 @@ import com.finders.domain.campus.CampusLocationValidator;
 import com.finders.domain.founditem.domain.FoundItem;
 import com.finders.domain.founditem.repository.FoundItemCommentRepository;
 import com.finders.domain.founditem.repository.FoundItemRepository;
+import com.finders.domain.match.event.FoundItemMatchingInvalidatedEvent;
 import com.finders.domain.match.event.FoundItemRegisteredEvent;
 import com.finders.domain.match.service.ItemMatchJobService;
 import com.finders.domain.user.domain.User;
@@ -155,6 +156,7 @@ public class FoundItemService {
         foundItemCommentRepository.deleteByFoundItemId(id);
         itemMatchJobService.deleteFoundItemMatchJob(id);
         foundItemRepository.delete(foundItem);
+        eventPublisher.publishEvent(new FoundItemMatchingInvalidatedEvent(id));
     }
 
     @Transactional
@@ -172,6 +174,7 @@ public class FoundItemService {
 
         foundItem.markReturned();
         itemMatchJobService.deleteFoundItemMatchJob(id);
+        eventPublisher.publishEvent(new FoundItemMatchingInvalidatedEvent(id));
         return toResponse(foundItem);
     }
 
