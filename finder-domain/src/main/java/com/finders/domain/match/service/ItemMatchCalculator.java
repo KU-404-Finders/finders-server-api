@@ -29,7 +29,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ItemMatchCalculator {
 
-    static final int DEFAULT_MATCH_LIMIT = 5;
+    static final int DEFAULT_MATCH_LIMIT = 10;
 
     private final FoundItemRepository foundItemRepository;
     private final LostItemRepository lostItemRepository;
