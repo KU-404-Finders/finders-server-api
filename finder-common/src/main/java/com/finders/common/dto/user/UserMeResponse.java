@@ -1,0 +1,19 @@
+package com.finders.common.dto.user;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.extern.jackson.Jacksonized;
+
+@Schema(name = "UserMeResponse", description = "내 정보 조회 응답")
+@Getter
+@Builder
+@Jacksonized
+public class UserMeResponse {
+
+    @Schema(description = "이메일", example = "student@konkuk.ac.kr")
+    private final String email;
+
+    @Schema(description = "이름", example = "홍길동")
+    private final String name;
+}

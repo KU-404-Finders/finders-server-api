@@ -81,7 +81,7 @@ public final class ApiResponseOpenApiExamples {
     public static final String USER_ME_200 =
             "{\"success\":true,\"message\":\"사용자 정보 조회 성공\",\"data\":{"
                     + "\"email\":\"student@konkuk.ac.kr\","
-                    + "\"message\":\"환영합니다! JWT 인증 보안 검색대를 무사히 통과하셨습니다.\""
+                    + "\"name\":\"홍길동\""
                     + "}}";
 
     // --- Found item ---

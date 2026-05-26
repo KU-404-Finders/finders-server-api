@@ -4,6 +4,8 @@ import com.finders.app.common.doc.ApiResponseOpenApiExamples;
 import com.finders.app.common.doc.OpenApiConstants;
 import com.finders.app.common.doc.schema.ApiResponseUserMeDoc;
 import com.finders.common.dto.ApiResponse;
+import com.finders.common.dto.user.UserMeResponse;
+import com.finders.domain.user.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
@@ -11,6 +13,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -18,13 +21,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.HashMap;
-import java.util.Map;
-
 @Tag(name = "User", description = "사용자 정보")
 @RestController
 @RequestMapping("/api/v1/users")
+@RequiredArgsConstructor
 public class UserController {
+
+    private final UserService userService;
 
     @Operation(
             summary = "내 정보 조회",
@@ -55,13 +58,8 @@ public class UserController {
             )
     })
     @GetMapping("/me")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> getMyInfo(Authentication authentication) {
-        String email = authentication.getName();
-
-        Map<String, Object> data = new HashMap<>();
-        data.put("email", email);
-        data.put("message", "환영합니다! JWT 인증 보안 검색대를 무사히 통과하셨습니다.");
-
-        return ResponseEntity.ok(ApiResponse.success(data, "사용자 정보 조회 성공"));
+    public ResponseEntity<ApiResponse<UserMeResponse>> getMyInfo(Authentication authentication) {
+        UserMeResponse response = userService.getMyInfo(authentication.getName());
+        return ResponseEntity.ok(ApiResponse.success(response, "사용자 정보 조회 성공"));
     }
 }
