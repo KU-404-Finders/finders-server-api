@@ -6,6 +6,7 @@ import com.finders.common.dto.founditem.FoundItemResponse;
 import com.finders.common.dto.founditem.FoundItemSummaryResponse;
 import com.finders.common.dto.founditem.FoundItemUpdateRequest;
 import com.finders.common.dto.match.FoundItemMatchesResult;
+import com.finders.common.dto.user.MyFoundItemsResponse;
 import com.finders.common.enums.FoundLocationType;
 import com.finders.common.enums.ItemStatus;
 import com.finders.domain.campus.CampusBuilding;
@@ -74,6 +75,23 @@ public class FoundItemService {
     public List<FoundItemSummaryResponse> listSearching() {
         List<Long> ids = foundItemRepository.findSearchingIdsByItemStatus(ItemStatus.SEARCHING);
         return toSummaryResponsesInIdOrder(ids);
+    }
+
+    @Transactional(readOnly = true)
+    public MyFoundItemsResponse listByUserEmail(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalStateException("존재하지 않는 사용자입니다."));
+
+        List<FoundItemSummaryResponse> items = foundItemRepository
+                .findByUserIdWithAssociatedBuildingsOrderByCreatedAtDesc(user.getId())
+                .stream()
+                .map(this::toSummaryResponse)
+                .toList();
+
+        return MyFoundItemsResponse.builder()
+                .count(items.size())
+                .items(items)
+                .build();
     }
 
     @Transactional(readOnly = true)

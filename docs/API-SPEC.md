@@ -1152,11 +1152,11 @@ Base path: `/api/v1/found-items/{foundItemId}/comments`
 
 ### 9.1 습득물 매칭 후보
 
-| 항목 | 값 |
-|------|-----|
+| 항목 | 값                                      |
+|------|----------------------------------------|
 | **Method / URL** | `GET /api/v1/found-items/{id}/matches` |
-| **인증** | 없음 |
-| **후보 상한** | **5건** (`locationScore` 내림차순) |
+| **인증** | 없음                                     |
+| **후보 상한** | **10건** (`locationScore` 내림차순)         |
 
 **응답 `data` (`FoundItemMatchesResult`)**
 

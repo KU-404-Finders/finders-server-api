@@ -81,8 +81,40 @@ public final class ApiResponseOpenApiExamples {
     public static final String USER_ME_200 =
             "{\"success\":true,\"message\":\"사용자 정보 조회 성공\",\"data\":{"
                     + "\"email\":\"student@konkuk.ac.kr\","
-                    + "\"message\":\"환영합니다! JWT 인증 보안 검색대를 무사히 통과하셨습니다.\""
+                    + "\"name\":\"홍길동\""
                     + "}}";
+
+    public static final String USER_MY_FOUND_ITEMS_200 =
+            "{\"success\":true,\"message\":\"내 습득물 목록 조회 성공\",\"data\":{"
+                    + "\"count\":1,"
+                    + "\"items\":[{"
+                    + "\"id\":1,"
+                    + "\"title\":\"야외 습득 테스트\","
+                    + "\"kind\":\"지갑\","
+                    + "\"imageUrl\":\"http://localhost:8080/uploads/found-items/example.png\","
+                    + "\"itemStatus\":\"SEARCHING\","
+                    + "\"locationType\":\"OUTDOOR\","
+                    + "\"associatedBuildingNames\":[\"행정관\"],"
+                    + "\"createdAt\":\"2026-05-16T22:33:09.815988\""
+                    + "}]}}";
+
+    public static final String USER_MY_FOUND_ITEMS_200_EMPTY =
+            "{\"success\":true,\"message\":\"내 습득물 목록 조회 성공\",\"data\":{\"count\":0,\"items\":[]}}";
+
+    public static final String USER_MY_LOST_ITEMS_200 =
+            "{\"success\":true,\"message\":\"내 분실물 목록 조회 성공\",\"data\":{"
+                    + "\"count\":1,"
+                    + "\"items\":[{"
+                    + "\"id\":1,"
+                    + "\"title\":\"에어팟 분실했습니다..\","
+                    + "\"kind\":\"이어폰\","
+                    + "\"imageUrl\":\"http://localhost:8080/uploads/lost-items/example.png\","
+                    + "\"itemStatus\":\"SEARCHING\","
+                    + "\"createdAt\":\"2026-05-16T22:33:09.815988\""
+                    + "}]}}";
+
+    public static final String USER_MY_LOST_ITEMS_200_EMPTY =
+            "{\"success\":true,\"message\":\"내 분실물 목록 조회 성공\",\"data\":{\"count\":0,\"items\":[]}}";
 
     // --- Found item ---
 

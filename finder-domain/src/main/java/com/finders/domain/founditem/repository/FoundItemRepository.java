@@ -37,4 +37,8 @@ public interface FoundItemRepository extends JpaRepository<FoundItem, Long> {
 
     @Query("SELECT fi FROM FoundItem fi LEFT JOIN FETCH fi.associatedBuildings WHERE fi.id = :id")
     Optional<FoundItem> findByIdWithAssociatedBuildings(@Param("id") Long id);
+
+    @Query("SELECT DISTINCT fi FROM FoundItem fi LEFT JOIN FETCH fi.associatedBuildings "
+            + "WHERE fi.user.id = :userId ORDER BY fi.createdAt DESC")
+    List<FoundItem> findByUserIdWithAssociatedBuildingsOrderByCreatedAtDesc(@Param("userId") Long userId);
 }

@@ -15,4 +15,6 @@ public interface LostItemRepository extends JpaRepository<LostItem, Long> {
             ItemStatus itemStatus,
             LocalDateTime createdAtFrom
     );
+
+    List<LostItem> findByUser_IdOrderByCreatedAtDesc(Long userId);
 }
