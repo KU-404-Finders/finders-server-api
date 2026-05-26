@@ -2,6 +2,7 @@ package com.finders.domain.lostitem.service;
 
 import com.finders.common.dto.lostitem.*;
 import com.finders.common.dto.match.LostItemMatchesResult;
+import com.finders.common.dto.user.MyLostItemsResponse;
 import com.finders.common.enums.ItemStatus;
 import com.finders.domain.campus.CampusLocationValidator;
 import com.finders.domain.lostitem.domain.LostItem;
@@ -162,6 +163,23 @@ public class LostItemService {
                 .stream()
                 .map(this::toSummaryResponse)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public MyLostItemsResponse listByUserEmail(String userEmail) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new IllegalStateException("존재하지 않는 사용자입니다."));
+
+        List<LostItemSummaryResponse> items = lostItemRepository
+                .findByUser_IdOrderByCreatedAtDesc(user.getId())
+                .stream()
+                .map(this::toSummaryResponse)
+                .toList();
+
+        return MyLostItemsResponse.builder()
+                .count(items.size())
+                .items(items)
+                .build();
     }
 
     /**
