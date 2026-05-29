@@ -148,6 +148,21 @@ set +a
 - **이메일 미설정:** 서버는 기동될 수 있으나, **이메일 인증 발송 API** 호출 시 `MAIL_*` 설정이 필요합니다.
 - **Redis:** 로그인·토큰 재발급·이메일 인증 코드에 사용됩니다. Docker Redis가 떠 있어야 합니다.
 
+## CI/CD (GitHub Actions)
+
+| 워크플로 | 트리거 | 실행 환경 |
+|----------|--------|-----------|
+| [ci.yml](.github/workflows/ci.yml) | PR, `develop`, `feat/**` | GitHub-hosted — 테스트·JAR 빌드 |
+| [deploy.yml](.github/workflows/deploy.yml) | `main` push, 수동 | 빌드: GitHub-hosted → 배포: **Self-Hosted Runner (EC2)** |
+
+배포는 **SSH 없이** Runner가 설치된 EC2에서 `docker pull` → `docker run` 합니다.
+
+**Secrets:** `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`
+
+**EC2 준비:** `~/finders/.env`, `~/finders/uploads/`, Runner labels `self-hosted,linux,finders`
+
+자세한 절차: [deploy/self-hosted-runner.md](deploy/self-hosted-runner.md)
+
 ## Git에 포함되지 않는 것
 
 다음은 저장소에 없으며, 각 개발 환경에서 준비합니다.
