@@ -1,84 +1,35 @@
 # Finders Service
 
-분실·습득물 플랫폼 **Finders** 백엔드 API 서버입니다.  
-Spring Boot 멀티 모듈 프로젝트이며, 로컬에서는 **Docker(PostgreSQL + Redis)** 와 **JDK 21** 로 실행합니다.
-
-## 모듈 구조
+분실·습득물 플랫폼 **Finders** 백엔드 API입니다.  
+Spring Boot 멀티 모듈 · 로컬 실행: **JDK 21**, **Docker**(PostgreSQL + Redis).
 
 | 모듈 | 역할 |
 |------|------|
-| `finder-app` | HTTP API, Security, 실행 진입점 (`FindersApplication`) |
-| `finder-domain` | 도메인 로직, JPA 엔티티·서비스 |
-| `finder-common` | 공통 DTO, API 응답 형식 |
-| `finder-external` | Redis, 메일, 파일 스토리지 등 외부 연동 |
-
-## 사전 요구 사항
-
-- **JDK 21**
-- **Docker** (Docker Compose v2)
-- **Git**
-
-IDE(IntelliJ, VS Code 등)는 선택 사항입니다.
+| `finder-app` | HTTP API, Security, 실행 진입점 |
+| `finder-domain` | 도메인·JPA |
+| `finder-common` | DTO, 공통 응답 |
+| `finder-external` | Redis, 메일, 스토리지 |
 
 ## 빠른 시작
-
-### 1. 저장소 클론
 
 ```bash
 git clone <repository-url>
 cd finders-service
-```
 
-### 2. 인프라 실행 (PostgreSQL + Redis)
-
-```bash
 docker compose up -d
-```
 
-| 서비스 | 호스트 | 비고 |
-|--------|--------|------|
-| PostgreSQL | `localhost:5432` | DB: `finders_db`, 사용자/비밀번호: `postgres` / `password` |
-| Redis | `localhost:6379` | Refresh Token, 이메일 인증 코드 저장 |
-
-데이터는 `./postgres_data` 볼륨에 보존됩니다 (`.gitignore` 대상).
-
-### 3. 환경 변수 설정
-
-```bash
 cp .env.example .env
-```
+# .env 값 설정 (상세: .env.example 주석)
 
-`.env` 파일을 열어 필요한 값을 채웁니다.
+set -a && source .env && set +a   # macOS/Linux. IntelliJ는 Run Configuration에 동일 변수 등록
 
-| 변수 | 필수 여부 | 설명 |
-|------|-----------|------|
-| `POSTGRES_USER` | 선택 | 기본값 `postgres` (`application.yaml`) |
-| `POSTGRES_PASSWORD` | 선택 | 기본값 `password` |
-| `JWT_SECRET` | 선택(로컬) | 미설정 시 로컬 전용 기본값 사용. **운영·공유 환경에서는 반드시 변경** |
-| `MAIL_USERNAME` | 이메일 API 사용 시 | Gmail 계정 |
-| `MAIL_PASSWORD` | 이메일 API 사용 시 | Google **앱 비밀번호** (16자리) |
-
-> Spring Boot는 `.env` 파일을 자동으로 읽지 않습니다. 아래 방법 중 하나로 변수를 적용하세요.
-
-**환경 변수 적용 (macOS / Linux)**
-
-```bash
-set -a
-source .env
-set +a
-```
-
-**IntelliJ:** Run Configuration → Environment variables → `.env` 내용 붙여넣기 또는 EnvFile 플러그인 사용.
-
-### 4. 애플리케이션 실행
-
-```bash
 ./gradlew :finder-app:bootRun
 ```
 
-기본 주소: **http://localhost:8080**
+- 앱: http://localhost:8080  
+- API 문서: http://localhost:8080/swagger-ui.html  
 
-### 5. API 문서 (Swagger UI)
+## 환경 변수 (요약)
 
 - http://localhost:8080/swagger-ui.html
 
@@ -174,17 +125,20 @@ set +a
 
 팀 내부 채널(슬랙, Notion 등)에서 `MAIL_*` 등을 공유받아 `.env`에 넣으세요.
 
-## 문제 해결
+전체 목록·Redis 등: [.env.example](.env.example)
 
-**포트 충돌 (5432 / 6379 / 8080)**  
-로컬에 이미 PostgreSQL·Redis·다른 앱이 떠 있으면 `docker-compose.yaml` 포트 매핑 또는 해당 프로세스를 조정하세요.
+## API·기능
 
-**DB 연결 실패**  
-`docker compose ps` 로 컨테이너가 `running` 인지 확인하고, `application.yaml`의 JDBC URL이 `localhost:5432/finders_db` 인지 확인하세요.
+엔드포인트·요청 형식·에러 코드는 **Swagger UI**를 기준으로 합니다.
 
-**Redis 연결 실패**  
-`finders-redis` 컨테이너 실행 여부를 확인하세요. 기본 호스트/포트는 `localhost:6379` 입니다.
+- **인증**: 이메일 인증, 가입, 로그인, 토큰 재발급·로그아웃, 탈퇴, 내 정보
+- **습득물 / 분실물**: 목록·상세·등록·수정·삭제·상태 변경, 위치 매칭(`/{id}/matches`), 댓글
+- **조회**: `GET /api/v1/found-items/**`, `GET /api/v1/lost-items/**` 는 JWT 없이 가능 (댓글·매칭 포함)
+- **등록·수정**: `multipart/form-data` — 파트 `request`(JSON), `image`(파일, 형식·용량은 Swagger 참고)
+- **업로드 이미지**: http://localhost:8080/uploads/...
 
-## 라이선스 / 기여
+## 로컬 참고
 
-팀 내부 규칙에 따릅니다.
+- DB: `ddl-auto: update` (운영에서는 변경 필요), 데이터 `./postgres_data`
+- 업로드: `./uploads` (Git 제외)
+- Git 제외: `.env`, `postgres_data/`, `uploads/`

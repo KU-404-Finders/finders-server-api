@@ -11,4 +11,6 @@ public interface LostItemCommentRepository extends JpaRepository<LostItemComment
     List<LostItemComment> findByLostItemIdOrderByCreatedAtAsc(Long lostItemId);
 
     Optional<LostItemComment> findByIdAndLostItemId(Long id, Long lostItemId);
+
+    void deleteByLostItemId(Long lostItemId);
 }

@@ -81,12 +81,63 @@ public final class ApiResponseOpenApiExamples {
     public static final String USER_ME_200 =
             "{\"success\":true,\"message\":\"사용자 정보 조회 성공\",\"data\":{"
                     + "\"email\":\"student@konkuk.ac.kr\","
-                    + "\"message\":\"환영합니다! JWT 인증 보안 검색대를 무사히 통과하셨습니다.\""
+                    + "\"name\":\"홍길동\""
                     + "}}";
+
+    public static final String USER_MY_FOUND_ITEMS_200 =
+            "{\"success\":true,\"message\":\"내 습득물 목록 조회 성공\",\"data\":{"
+                    + "\"count\":1,"
+                    + "\"items\":[{"
+                    + "\"id\":1,"
+                    + "\"title\":\"야외 습득 테스트\","
+                    + "\"kind\":\"지갑\","
+                    + "\"imageUrl\":\"http://localhost:8080/uploads/found-items/example.png\","
+                    + "\"itemStatus\":\"SEARCHING\","
+                    + "\"locationType\":\"OUTDOOR\","
+                    + "\"associatedBuildingNames\":[\"행정관\"],"
+                    + "\"createdAt\":\"2026-05-16T22:33:09.815988\""
+                    + "}]}}";
+
+    public static final String USER_MY_FOUND_ITEMS_200_EMPTY =
+            "{\"success\":true,\"message\":\"내 습득물 목록 조회 성공\",\"data\":{\"count\":0,\"items\":[]}}";
+
+    public static final String USER_MY_LOST_ITEMS_200 =
+            "{\"success\":true,\"message\":\"내 분실물 목록 조회 성공\",\"data\":{"
+                    + "\"count\":1,"
+                    + "\"items\":[{"
+                    + "\"id\":1,"
+                    + "\"title\":\"에어팟 분실했습니다..\","
+                    + "\"kind\":\"이어폰\","
+                    + "\"imageUrl\":\"http://localhost:8080/uploads/lost-items/example.png\","
+                    + "\"itemStatus\":\"SEARCHING\","
+                    + "\"createdAt\":\"2026-05-16T22:33:09.815988\""
+                    + "}]}}";
+
+    public static final String USER_MY_LOST_ITEMS_200_EMPTY =
+            "{\"success\":true,\"message\":\"내 분실물 목록 조회 성공\",\"data\":{\"count\":0,\"items\":[]}}";
 
     // --- Found item ---
 
-    public static final String FOUND_ITEM_LIST_200 =
+    /** GET /api/v1/found-items — 전체 목록 */
+    public static final String FOUND_ITEM_LIST_ALL_200 =
+            "{\"success\":true,\"message\":\"습득물 목록 조회 성공\",\"data\":["
+                    + "{"
+                    + "\"id\":1,"
+                    + "\"title\":\"야외 습득 테스트\","
+                    + "\"kind\":\"지갑\","
+                    + "\"imageUrl\":\"http://localhost:8080/uploads/found-items/example.png\","
+                    + "\"itemStatus\":\"SEARCHING\","
+                    + "\"locationType\":\"OUTDOOR\","
+                    + "\"associatedBuildingNames\":[\"행정관\",\"언어교육원\"],"
+                    + "\"createdAt\":\"2026-05-16T22:33:09.815988\""
+                    + "}"
+                    + "]}";
+
+    public static final String FOUND_ITEM_LIST_ALL_200_EMPTY =
+            "{\"success\":true,\"message\":\"습득물 목록 조회 성공\",\"data\":[]}";
+
+    /** GET /api/v1/found-items?buildingName= — 건물별 목록 */
+    public static final String FOUND_ITEM_LIST_BY_BUILDING_200 =
             "{\"success\":true,\"message\":\"건물별 습득물 목록 조회 성공\",\"data\":["
                     + "{"
                     + "\"id\":1,"
@@ -100,7 +151,7 @@ public final class ApiResponseOpenApiExamples {
                     + "}"
                     + "]}";
 
-    public static final String FOUND_ITEM_LIST_200_EMPTY =
+    public static final String FOUND_ITEM_LIST_BY_BUILDING_200_EMPTY =
             "{\"success\":true,\"message\":\"건물별 습득물 목록 조회 성공\",\"data\":[]}";
 
     public static final String FOUND_ITEM_LIST_400 =
@@ -203,6 +254,35 @@ public final class ApiResponseOpenApiExamples {
 
     public static final String FOUND_ITEM_CREATE_400_LOCATION_BUILDING =
             "{\"success\":false,\"message\":\"등록되지 않은 건물명입니다: 없는건물\",\"data\":null,\"errors\":null}";
+
+    /** PATCH /api/v1/found-items/{id} */
+    public static final String FOUND_ITEM_UPDATE_200 =
+            "{\"success\":true,\"message\":\"습득물이 수정되었습니다.\",\"data\":{"
+                    + "\"id\":1,"
+                    + "\"userId\":4,"
+                    + "\"title\":\"검은 지갑 습득 (수정)\","
+                    + "\"kind\":\"지갑\","
+                    + "\"content\":\"행정관 2층에서 검은색 지갑을 주웠습니다.\","
+                    + "\"imageUrl\":\"http://localhost:8080/uploads/found-items/updated.png\","
+                    + "\"itemStatus\":\"SEARCHING\","
+                    + "\"locationType\":\"INDOOR\","
+                    + "\"buildingName\":\"행정관\","
+                    + "\"floor\":2,"
+                    + "\"latitude\":null,"
+                    + "\"longitude\":null,"
+                    + "\"associatedBuildingNames\":[\"행정관\"],"
+                    + "\"createdAt\":\"2026-05-14T23:27:58.229208\","
+                    + "\"updatedAt\":\"2026-05-17T10:00:00\""
+                    + "}}";
+
+    public static final String FOUND_ITEM_MODIFY_FORBIDDEN_403 =
+            "{\"success\":false,\"message\":\"작성자만 습득물을 수정하거나 삭제할 수 있습니다.\",\"data\":null,\"errors\":null}";
+
+    public static final String FOUND_ITEM_MODIFY_CONFLICT_409 =
+            "{\"success\":false,\"message\":\"이미 반환 완료된 습득물은 수정·삭제할 수 없습니다.\",\"data\":null,\"errors\":null}";
+
+    public static final String FOUND_ITEM_DELETE_200 =
+            "{\"success\":true,\"message\":\"습득물이 삭제되었습니다.\",\"data\":null}";
 
     /** GET /api/v1/found-items/{id}/matches — 200 COMPLETED */
     public static final String FOUND_ITEM_MATCHES_200 =
@@ -369,6 +449,31 @@ public final class ApiResponseOpenApiExamples {
     public static final String LOST_ITEM_CREATE_400_LOCATION_BUILDING =
             "{\"success\":false,\"message\":\"등록되지 않은 건물명입니다: 없는건물\",\"data\":null,\"errors\":null}";
 
+    /** PATCH /api/v1/lost-items/{id} */
+    public static final String LOST_ITEM_UPDATE_200 =
+            "{\"success\":true,\"message\":\"분실물이 수정되었습니다.\",\"data\":{"
+                    + "\"id\":1,"
+                    + "\"userId\":2,"
+                    + "\"title\":\"에어팟 분실 (수정)\","
+                    + "\"kind\":\"이어폰\","
+                    + "\"content\":\"어제 오후 경영관 4층에서 분실한 것 같습니다.\","
+                    + "\"imageUrl\":\"http://localhost:8080/uploads/lost-items/updated.png\","
+                    + "\"itemStatus\":\"SEARCHING\","
+                    + "\"indoorSpots\":[{\"buildingName\":\"경영관\",\"floor\":4,\"sortOrder\":0}],"
+                    + "\"outdoorPoints\":[],"
+                    + "\"createdAt\":\"2026-05-16T22:33:09.815988\","
+                    + "\"updatedAt\":\"2026-05-17T10:00:00\""
+                    + "}}";
+
+    public static final String LOST_ITEM_MODIFY_FORBIDDEN_403 =
+            "{\"success\":false,\"message\":\"작성자만 분실물을 수정하거나 삭제할 수 있습니다.\",\"data\":null,\"errors\":null}";
+
+    public static final String LOST_ITEM_MODIFY_CONFLICT_409 =
+            "{\"success\":false,\"message\":\"이미 해결 완료된 분실물은 수정·삭제할 수 없습니다.\",\"data\":null,\"errors\":null}";
+
+    public static final String LOST_ITEM_DELETE_200 =
+            "{\"success\":true,\"message\":\"분실물이 삭제되었습니다.\",\"data\":null}";
+
     /** GET /api/v1/lost-items/{id}/matches — 200 COMPLETED */
     public static final String LOST_ITEM_MATCHES_200 =
             "{\"success\":true,\"message\":\"분실물 위치 매칭 후보 조회 성공\",\"data\":{"
@@ -439,4 +544,85 @@ public final class ApiResponseOpenApiExamples {
 
     public static final String COMMENT_FORBIDDEN_403 =
             "{\"success\":false,\"message\":\"작성자만 댓글을 수정하거나 삭제할 수 있습니다.\",\"data\":null,\"errors\":null}";
+
+    // --- Found item comments ---
+
+    public static final String FOUND_ITEM_COMMENT_LIST_200 =
+            "{\"success\":true,\"message\":\"습득물 댓글 목록 조회 성공\",\"data\":["
+                    + "{"
+                    + "\"id\":1,"
+                    + "\"authorUserId\":3,"
+                    + "\"authorName\":\"홍길동\","
+                    + "\"content\":\"혹시 지갑 안에 학생증 있나요?\","
+                    + "\"createdAt\":\"2026-05-16T22:40:00\""
+                    + "},"
+                    + "{"
+                    + "\"id\":2,"
+                    + "\"authorUserId\":5,"
+                    + "\"authorName\":\"김철수\","
+                    + "\"content\":\"네, 학생증 확인했습니다.\","
+                    + "\"createdAt\":\"2026-05-16T23:00:00\""
+                    + "}"
+                    + "]}";
+
+    public static final String FOUND_ITEM_COMMENT_LIST_200_EMPTY =
+            "{\"success\":true,\"message\":\"습득물 댓글 목록 조회 성공\",\"data\":[]}";
+
+    public static final String FOUND_ITEM_COMMENT_CREATE_200 =
+            "{\"success\":true,\"message\":\"습득물 댓글이 등록되었습니다.\",\"data\":{"
+                    + "\"id\":3,"
+                    + "\"authorUserId\":3,"
+                    + "\"authorName\":\"홍길동\","
+                    + "\"content\":\"습득 장소 근처 보관함에 두었습니다.\","
+                    + "\"createdAt\":\"2026-05-17T09:00:00\""
+                    + "}}";
+
+    public static final String FOUND_ITEM_COMMENT_UPDATE_200 =
+            "{\"success\":true,\"message\":\"습득물 댓글이 수정되었습니다.\",\"data\":{"
+                    + "\"id\":3,"
+                    + "\"authorUserId\":3,"
+                    + "\"authorName\":\"홍길동\","
+                    + "\"content\":\"습득 장소 근처 분실물 센터에 맡겼습니다.\","
+                    + "\"createdAt\":\"2026-05-17T09:00:00\""
+                    + "}}";
+
+    public static final String FOUND_ITEM_COMMENT_DELETE_200 =
+            "{\"success\":true,\"message\":\"습득물 댓글이 삭제되었습니다.\",\"data\":null}";
+
+    // --- Lost item comments ---
+
+    public static final String LOST_ITEM_COMMENT_LIST_200 =
+            "{\"success\":true,\"message\":\"분실물 댓글 목록 조회 성공\",\"data\":["
+                    + "{"
+                    + "\"id\":1,"
+                    + "\"authorUserId\":3,"
+                    + "\"authorName\":\"홍길동\","
+                    + "\"content\":\"경영관 3층에서 본 적 있어요.\","
+                    + "\"createdAt\":\"2026-05-16T22:40:00\""
+                    + "}"
+                    + "]}";
+
+    public static final String LOST_ITEM_COMMENT_LIST_200_EMPTY =
+            "{\"success\":true,\"message\":\"분실물 댓글 목록 조회 성공\",\"data\":[]}";
+
+    public static final String LOST_ITEM_COMMENT_CREATE_200 =
+            "{\"success\":true,\"message\":\"분실물 댓글이 등록되었습니다.\",\"data\":{"
+                    + "\"id\":2,"
+                    + "\"authorUserId\":3,"
+                    + "\"authorName\":\"홍길동\","
+                    + "\"content\":\"어제 저녁에 경영관 앞에서 봤어요.\","
+                    + "\"createdAt\":\"2026-05-17T09:00:00\""
+                    + "}}";
+
+    public static final String LOST_ITEM_COMMENT_UPDATE_200 =
+            "{\"success\":true,\"message\":\"분실물 댓글이 수정되었습니다.\",\"data\":{"
+                    + "\"id\":2,"
+                    + "\"authorUserId\":3,"
+                    + "\"authorName\":\"홍길동\","
+                    + "\"content\":\"어제 저녁 경영관 3층 복도에서 봤어요.\","
+                    + "\"createdAt\":\"2026-05-17T09:00:00\""
+                    + "}}";
+
+    public static final String LOST_ITEM_COMMENT_DELETE_200 =
+            "{\"success\":true,\"message\":\"분실물 댓글이 삭제되었습니다.\",\"data\":null}";
 }
