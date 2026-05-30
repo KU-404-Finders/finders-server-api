@@ -4,7 +4,7 @@
 #   DOCKERHUB_USERNAME, DOCKERHUB_TOKEN
 #
 # EC2 (Runner = 앱 서버) 사전 준비:
-#   ~/finders/.env          ← deploy/ec2.env.example 참고
+#   ~/finders/.env          ← .env.example 참고 (EC2 항목 주석 해제)
 #   ~/finders/uploads/
 #   Runner labels: self-hosted, linux, finders
 #   sudo 없이 docker 사용 권장: sudo usermod -aG docker <runner-user> && 재시작
@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE_NAME: finders-api
+  IMAGE_NAME: finders-server
 
 jobs:
   # ---------------------------------------------------------

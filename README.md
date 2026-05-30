@@ -159,7 +159,7 @@ set +a
 
 **Secrets:** `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`
 
-**EC2 준비:** `~/finders/.env`, `~/finders/uploads/`, Runner labels `self-hosted,linux,finders`
+**EC2 준비:** [`.env.example`](.env.example) → `~/finders/.env`, [`docker-compose.yaml`](docker-compose.yaml)로 DB/Redis, Runner labels `self-hosted,linux,finders`
 
 자세한 절차: [deploy/self-hosted-runner.md](deploy/self-hosted-runner.md)
 
