@@ -159,7 +159,7 @@ set +a
 
 **Secrets:** `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`
 
-**EC2 준비:** [`.env.example`](.env.example) → `~/finders/.env`, [`docker-compose.yaml`](docker-compose.yaml)로 DB/Redis, Runner labels `self-hosted,linux,finders`
+**EC2 준비:** 레포를 `~/finders`에 clone, [`.env.example`](.env.example) → `~/finders/.env`, [`docker-compose.yaml`](docker-compose.yaml)로 DB/Redis. Docker Hub 이미지 `finders-server`, 컨테이너명 `finders-server`.
 
 자세한 절차: [deploy/self-hosted-runner.md](deploy/self-hosted-runner.md)
 

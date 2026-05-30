@@ -6,8 +6,8 @@
 # EC2 (Runner = 앱 서버) 사전 준비:
 #   ~/finders/.env          ← .env.example 참고 (EC2 항목 주석 해제)
 #   ~/finders/uploads/
-#   Runner labels: self-hosted, linux, finders
-#   sudo 없이 docker 사용 권장: sudo usermod -aG docker <runner-user> && 재시작
+#   Docker Hub 이미지: <DOCKERHUB_USERNAME>/finders-server:latest
+#   컨테이너 이름: finders-server
 
 name: CI/CD Pipeline
 
@@ -22,6 +22,8 @@ concurrency:
 
 env:
   IMAGE_NAME: finders-server
+  CONTAINER_NAME: finders-server
+  APP_DIR: finders
 
 jobs:
   # ---------------------------------------------------------
@@ -62,31 +64,33 @@ jobs:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
           IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:latest
+          CONTAINER_NAME: ${{ env.CONTAINER_NAME }}
         run: |
           set -euo pipefail
+          APP_HOME="$HOME/${{ env.APP_DIR }}"
 
           echo "1. Docker Hub 로그인"
           echo "$DOCKERHUB_TOKEN" | sudo docker login -u "$DOCKERHUB_USERNAME" --password-stdin
 
-          echo "2. 최신 도커 이미지 가져오기 (Pull)"
+          echo "2. 최신 도커 이미지 가져오기 (Pull): $IMAGE"
           sudo docker pull "$IMAGE"
 
-          echo "3. 기존 컨테이너 중지 및 삭제"
-          sudo docker stop finders-api 2>/dev/null || true
-          sudo docker rm finders-api 2>/dev/null || true
+          echo "3. 기존 컨테이너 중지 및 삭제: $CONTAINER_NAME"
+          sudo docker stop "$CONTAINER_NAME" finders-api 2>/dev/null || true
+          sudo docker rm "$CONTAINER_NAME" finders-api 2>/dev/null || true
 
-          echo "4. 최신 이미지로 컨테이너 재실행"
+          echo "4. 최신 이미지로 컨테이너 재실행 (env: $APP_HOME/.env)"
           sudo docker run -d \
-            --name finders-api \
+            --name "$CONTAINER_NAME" \
             --restart unless-stopped \
             --add-host=host.docker.internal:host-gateway \
             -p 8080:8080 \
-            --env-file "$HOME/finders/.env" \
-            -v "$HOME/finders/uploads:/app/uploads" \
+            --env-file "$APP_HOME/.env" \
+            -v "$APP_HOME/uploads:/app/uploads" \
             "$IMAGE"
 
           echo "5. 배포 상태 확인"
-          sudo docker ps --filter name=finders-api
+          sudo docker ps --filter "name=$CONTAINER_NAME"
           curl -sf -o /dev/null "http://localhost:8080/swagger-ui.html" \
             && echo "Health check OK (swagger-ui)" \
             || echo "WARN: swagger-ui 응답 없음 — 기동 직후일 수 있음"

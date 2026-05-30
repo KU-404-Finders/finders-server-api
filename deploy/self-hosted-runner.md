@@ -1,18 +1,25 @@
 # Self-Hosted Runner + deploy.yml 배포 가이드
 
-설정 파일은 레포 **루트**만 사용합니다.
+## 이름 정리
 
-- DB·Redis: [`docker-compose.yaml`](../docker-compose.yaml)
-- 환경 변수: [`.env.example`](../.env.example) → EC2에서는 `~/finders/.env`
+| 항목 | 값 |
+|------|-----|
+| Docker Hub 이미지 | `<DOCKERHUB_USERNAME>/finders-server:latest` |
+| EC2 앱 디렉터리 | `~/finders/` |
+| Docker 컨테이너 이름 | `finders-server` |
+| 환경 변수 파일 | `~/finders/.env` |
 
-## 구조 (SSH 없음)
+## EC2 디렉터리 구조 (권장)
+
+레포를 **`~/finders`에 clone**하면 `.env`, `uploads`, `docker-compose.yaml`이 한곳에 모입니다.
 
 ```text
-[GitHub ubuntu-latest]  docker build & push → Docker Hub
-                              ↓
-[EC2 Self-Hosted Runner]  docker pull & run (같은 서버)
-                              ↓
-[ALB]  →  EC2:8080
+~/finders/
+├── .env                 # deploy.yml 이 --env-file 로 사용
+├── uploads/             # 업로드 파일
+├── docker-compose.yaml  # DB·Redis
+├── Dockerfile
+└── ...
 ```
 
 ## 1. Runner 확인
@@ -22,31 +29,28 @@ GitHub → **Settings → Actions → Runners** → `Idle`, labels: `self-hosted
 ## 2. EC2 준비 (1회)
 
 ```bash
-git clone <repository-url> ~/finders-repo   # 또는 팀이 정한 경로
-
+git clone <repository-url> ~/finders
 mkdir -p ~/finders/uploads
-cp ~/finders-repo/.env.example ~/finders/.env
-nano ~/finders/.env   # EC2용 주석(SPRING_*, STORAGE_*) 해제·수정
+cp ~/finders/.env.example ~/finders/.env
+nano ~/finders/.env   # EC2용 SPRING_*, STORAGE_* 주석 해제·수정
 
-cd ~/finders-repo
-docker compose up -d    # finders-db, finders-redis
+cd ~/finders
+docker compose up -d
 ```
 
 ## 3. GitHub Secrets
 
-`DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` (SSH·EC2 IP secret 불필요)
+`DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`
 
-## 4. 워크플로
+## 4. 배포
 
-| 파일 | 트리거 |
-|------|--------|
-| `ci.yml` | PR, `develop`, `feat/**` |
-| `deploy.yml` | `main`, 수동 실행 |
+- `main` merge → **CI/CD Pipeline** 자동 실행
+- 또는 Actions → **CI/CD Pipeline** → Run workflow
 
 ## 5. 배포 후 확인
 
 ```bash
-sudo docker ps
+sudo docker ps --filter name=finders-server
 curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/swagger-ui.html
 ```
 
@@ -54,6 +58,6 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/swagger-ui.html
 
 | 증상 | 조치 |
 |------|------|
-| Job queued | Runner `sudo ./svc.sh start` |
-| env file not found | `~/finders/.env` 생성 |
-| DB 연결 실패 | `docker compose ps`, `.env`의 `SPRING_DATASOURCE_URL` 확인 |
+| `env file not found` | `~/finders/.env` 존재 확인 |
+| `pull finders-api` 실패 | 이미지 이름은 **finders-server** (finders-api 아님) |
+| 예전 컨테이너 잔존 | `sudo docker rm -f finders-api finders-server` 후 재배포 |
