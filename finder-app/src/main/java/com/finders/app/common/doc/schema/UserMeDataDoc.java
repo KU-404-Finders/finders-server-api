@@ -10,4 +10,10 @@ public class UserMeDataDoc {
 
     @Schema(description = "이름", example = "홍길동")
     public String name;
+
+    @Schema(description = "등록한 습득물 개수", example = "2")
+    public int foundItemCount;
+
+    @Schema(description = "등록한 분실물 개수", example = "1")
+    public int lostItemCount;
 }
