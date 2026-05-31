@@ -9,6 +9,8 @@ import java.util.List;
 
 public interface LostItemRepository extends JpaRepository<LostItem, Long> {
 
+    long countByUser_Id(Long userId);
+
     List<LostItem> findByItemStatusOrderByCreatedAtDesc(ItemStatus itemStatus);
 
     List<LostItem> findByItemStatusAndCreatedAtGreaterThanEqualOrderByCreatedAtDesc(

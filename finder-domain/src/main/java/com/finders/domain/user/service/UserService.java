@@ -24,9 +24,14 @@ public class UserService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalStateException("존재하지 않는 사용자입니다."));
 
+        int foundItemCount = foundItemService.countByUserId(user.getId());
+        int lostItemCount = lostItemService.countByUserId(user.getId());
+
         return UserMeResponse.builder()
                 .email(user.getEmail())
                 .name(user.getName())
+                .foundItemCount(foundItemCount)
+                .lostItemCount(lostItemCount)
                 .build();
     }
 
