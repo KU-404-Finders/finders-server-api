@@ -488,10 +488,23 @@ Android 파싱: `LocalDateTime` 또는 `Instant` 파서 설정 시 timezone 주�
   "message": "사용자 정보 조회 성공",
   "data": {
     "email": "student@konkuk.ac.kr",
-    "message": "환영합니다! JWT 인증 보안 검색대를 무사히 통과하셨습니다."
+    "name": "홍길동",
+    "foundItemCount": 2,
+    "lostItemCount": 1
   }
 }
 ```
+
+**`data` 스키마 (`UserMeResponse`)**
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `email` | string | 가입 이메일 |
+| `name` | string | 사용자 이름 |
+| `foundItemCount` | int | 본인이 등록한 습득물 전체 개수 (`SEARCHING`·`RETURNED` 포함) |
+| `lostItemCount` | int | 본인이 등록한 분실물 전체 개수 (`SEARCHING`·`RETURNED` 포함) |
+
+> `foundItemCount` / `lostItemCount`는 각각 `GET /api/v1/users/me/found-items`, `GET /api/v1/users/me/lost-items`의 `data.count`와 동일한 기준입니다.
 
 ---
 

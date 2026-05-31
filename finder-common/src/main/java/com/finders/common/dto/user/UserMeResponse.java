@@ -16,4 +16,10 @@ public class UserMeResponse {
 
     @Schema(description = "이름", example = "홍길동")
     private final String name;
+
+    @Schema(description = "내 습득물 개수", example = "1")
+    private final int foundItemCount;
+
+    @Schema(description = "내 분실물 개수", example = "1")
+    private final int lostItemCount;
 }

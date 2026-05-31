@@ -72,6 +72,11 @@ public class FoundItemService {
     }
 
     @Transactional(readOnly = true)
+    public int countByUserId(Long userId) {
+        return (int) foundItemRepository.countByUser_Id(userId);
+    }
+
+    @Transactional(readOnly = true)
     public List<FoundItemSummaryResponse> listSearching() {
         List<Long> ids = foundItemRepository.findSearchingIdsByItemStatus(ItemStatus.SEARCHING);
         return toSummaryResponsesInIdOrder(ids);
