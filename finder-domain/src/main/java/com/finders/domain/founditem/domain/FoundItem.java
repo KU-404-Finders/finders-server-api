@@ -93,7 +93,42 @@ public class FoundItem extends BaseTimeEntity {
         this.itemStatus = ItemStatus.RETURNED;
     }
 
-    public void addAssociatedBuilding(String buildingId, String buildingName) {
+    public void updateDetails(String title, String kind, String content) {
+        this.title = title;
+        this.kind = kind;
+        this.content = content;
+    }
+
+    public void updateImageUrl(String imageUrl) {
+        this.imageUrl = imageUrl;
+    }
+
+    public void updateLocation(
+            FoundLocationType locationType,
+            String buildingName,
+            Integer floor,
+            Double latitude,
+            Double longitude
+    ) {
+        this.locationType = locationType;
+        if (locationType == FoundLocationType.INDOOR) {
+            this.buildingName = buildingName;
+            this.floor = floor;
+            this.latitude = null;
+            this.longitude = null;
+        } else {
+            this.buildingName = null;
+            this.floor = null;
+            this.latitude = latitude;
+            this.longitude = longitude;
+        }
+    }
+
+    public void clearAssociatedBuildings() {
+        associatedBuildings.clear();
+    }
+
+    public void addAssociatedBuilding(int buildingId, String buildingName) {
         associatedBuildings.add(FoundItemBuilding.of(this, buildingId, buildingName));
     }
 
@@ -103,4 +138,3 @@ public class FoundItem extends BaseTimeEntity {
                 .toList();
     }
 }
-

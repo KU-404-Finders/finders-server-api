@@ -1,0 +1,99 @@
+# CI/CD: GitHub-hosted 빌드·푸시 → Self-Hosted Runner(EC2) 로컬 배포 (SSH 없음)
+#
+# Secrets (Repository → Settings → Secrets):
+#   DOCKERHUB_USERNAME, DOCKERHUB_TOKEN
+#
+# EC2 (Runner = 앱 서버) 사전 준비:
+#   ~/finders/.env          ← .env.example 참고 (EC2 항목 주석 해제)
+#   ~/finders/uploads/
+#   Docker Hub 이미지: <DOCKERHUB_USERNAME>/finders-server:latest
+#   컨테이너 이름: finders-server
+
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE_NAME: finders-server
+  CONTAINER_NAME: finders-server
+  APP_DIR: finders
+
+jobs:
+  # ---------------------------------------------------------
+  # Job 1: CI — Docker 이미지 빌드 및 Docker Hub 푸시 (GitHub-hosted)
+  # ---------------------------------------------------------
+  build-and-push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 소스코드 복사
+        uses: actions/checkout@v4
+
+      - name: Docker Hub 로그인
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: 도커 이미지 빌드 및 푸시
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+
+  # ---------------------------------------------------------
+  # Job 2: CD — Self-Hosted Runner가 같은 EC2에서 pull & run (SSH 불필요)
+  # ---------------------------------------------------------
+  deploy:
+    needs: build-and-push
+    runs-on: [self-hosted, linux, finders]
+
+    steps:
+      - name: 다이렉트 배포 실행
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:latest
+          CONTAINER_NAME: ${{ env.CONTAINER_NAME }}
+        run: |
+          set -euo pipefail
+          APP_HOME="$HOME/${{ env.APP_DIR }}"
+
+          echo "1. Docker Hub 로그인"
+          echo "$DOCKERHUB_TOKEN" | sudo docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+
+          echo "2. 최신 도커 이미지 가져오기 (Pull): $IMAGE"
+          sudo docker pull "$IMAGE"
+
+          echo "3. 기존 컨테이너 중지 및 삭제: $CONTAINER_NAME"
+          sudo docker stop "$CONTAINER_NAME" finders-api 2>/dev/null || true
+          sudo docker rm "$CONTAINER_NAME" finders-api 2>/dev/null || true
+
+          echo "4. 최신 이미지로 컨테이너 재실행 (env: $APP_HOME/.env)"
+          sudo docker run -d \
+            --name "$CONTAINER_NAME" \
+            --restart unless-stopped \
+            --add-host=host.docker.internal:host-gateway \
+            -p 8080:8080 \
+            --env-file "$APP_HOME/.env" \
+            -v "$APP_HOME/uploads:/app/uploads" \
+            "$IMAGE"
+
+          echo "5. 배포 상태 확인"
+          sudo docker ps --filter "name=$CONTAINER_NAME"
+          curl -sf -o /dev/null "http://localhost:8080/swagger-ui.html" \
+            && echo "Health check OK (swagger-ui)" \
+            || echo "WARN: swagger-ui 응답 없음 — 기동 직후일 수 있음"
+
+          echo "6. 불필요한 이전 이미지 정리"
+          sudo docker image prune -f

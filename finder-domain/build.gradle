@@ -3,10 +3,15 @@ dependencies {
     api project(':finder-external')
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
-    implementation 'com.fasterxml.jackson.core:jackson-databind'
     implementation 'org.springframework.boot:spring-boot-starter-json'
     runtimeOnly 'org.postgresql:postgresql'
 }
 
 bootJar { enabled = false }
 jar { enabled = true }
+
+tasks.named('test') {
+    testLogging {
+        showStandardStreams = true
+    }
+}

@@ -1,0 +1,15 @@
+.git
+.github
+.gradle
+**/build
+postgres_data
+uploads
+.env
+.env.*
+*.pem
+.idea
+.vscode
+*.iml
+HELP.md
+README.md
+docker-compose.yaml
