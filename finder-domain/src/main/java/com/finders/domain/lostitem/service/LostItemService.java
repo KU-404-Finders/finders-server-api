@@ -60,6 +60,11 @@ public class LostItemService {
         return toResponse(lostItem);
     }
 
+    @Transactional(readOnly = true)
+    public int countByUserId(Long userId) {
+        return (int) lostItemRepository.countByUser_Id(userId);
+    }
+
     @Transactional
     public LostItemResponse create(String userEmail, LostItemCreateRequest request, MultipartFile image) {
         User user = userRepository.findByEmail(userEmail)

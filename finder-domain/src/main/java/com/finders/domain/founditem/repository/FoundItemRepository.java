@@ -13,6 +13,8 @@ import java.util.Optional;
 
 public interface FoundItemRepository extends JpaRepository<FoundItem, Long> {
 
+    long countByUser_Id(Long userId);
+
     List<FoundItem> findByItemStatusOrderByCreatedAtDesc(ItemStatus itemStatus);
 
     List<FoundItem> findByItemStatusAndCreatedAtGreaterThanEqualOrderByCreatedAtDesc(
