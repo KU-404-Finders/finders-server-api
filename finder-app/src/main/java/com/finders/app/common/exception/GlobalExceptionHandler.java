@@ -1,7 +1,10 @@
 package com.finders.app.common.exception;
 
+import com.finders.common.exception.EmailDeliveryException;
+import com.finders.common.exception.RedisOperationException;
 import com.finders.common.dto.ApiResponse;
 import jakarta.validation.ConstraintDefinitionException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -16,6 +19,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /** 컨트롤러 예외를 {@link ApiResponse} JSON으로 변환한다. */
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -71,5 +75,49 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleDataIntegrity(DataIntegrityViolationException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(ApiResponse.fail("데이터 충돌이 발생했습니다. 요청을 확인해 주세요."));
+    }
+
+    /**
+     * 메일 인프라(SMTP, MimeMessage 생성) 장애.
+     * 사용자 재시도로 해결되지 않는 경우가 많으므로 503으로 내려 서버/인프라 문제를 명확히 알린다.
+     */
+    @ExceptionHandler(EmailDeliveryException.class)
+    public ResponseEntity<ApiResponse<Void>> handleEmailDelivery(EmailDeliveryException ex) {
+        log.error("이메일 발송 예외", ex);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ApiResponse.fail(ex.getMessage()));
+    }
+
+    /**
+     * Redis 저장/조회 장애.
+     * 인증 흐름의 핵심 의존성 장애이므로 503으로 매핑한다.
+     */
+    @ExceptionHandler(RedisOperationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleRedisOperation(RedisOperationException ex) {
+        log.error("Redis 연산 예외", ex);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ApiResponse.fail(ex.getMessage()));
+    }
+
+    /**
+     * 미처리 예외에 대한 최종 안전망.
+     * 디버깅을 위해 원인 타입과 메시지를 함께 응답에 포함한다.
+     */
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiResponse<Void>> handleUnhandled(Exception ex) {
+        log.error("미처리 예외", ex);
+        Throwable rootCause = ex.getCause() != null ? ex.getCause() : ex;
+        String rootType = rootCause.getClass().getSimpleName();
+        String rootMessage = rootCause.getMessage() == null || rootCause.getMessage().isBlank()
+                ? "메시지 없음"
+                : rootCause.getMessage();
+
+        String debugMessage = "요청 처리 중 서버 내부 오류가 발생했습니다. " +
+                "[예외타입: " + ex.getClass().getSimpleName() + "] " +
+                "[원인타입: " + rootType + "] " +
+                "[원인메시지: " + rootMessage + "]";
+
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ApiResponse.fail(debugMessage));
     }
 }
