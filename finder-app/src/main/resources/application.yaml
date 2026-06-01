@@ -1,4 +1,10 @@
 spring:
+  servlet:
+    multipart:
+      # API·Android 검증과 동일하게 10MB (기본값 1MB면 갤러리 사진 업로드 시 500 발생)
+      max-file-size: 10MB
+      max-request-size: 11MB
+
   datasource:
     # todo: 로컬 개발용 설정으로 먼저 잡음. 실제 환경에서는 환경 변수(env)를 통해 관리 필요
     url: jdbc:postgresql://localhost:5432/finders_db

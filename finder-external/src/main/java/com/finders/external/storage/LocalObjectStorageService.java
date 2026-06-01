@@ -13,6 +13,7 @@ public class LocalObjectStorageService implements ObjectStorageService {
 
     private static final Map<String, String> EXTENSION_BY_CONTENT_TYPE = Map.of(
             "image/jpeg", ".jpg",
+            "image/jpg", ".jpg",
             "image/png", ".png",
             "image/webp", ".webp"
     );
