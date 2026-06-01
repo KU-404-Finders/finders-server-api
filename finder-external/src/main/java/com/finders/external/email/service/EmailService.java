@@ -1,8 +1,10 @@
 package com.finders.external.email.service;
 
+import com.finders.common.exception.EmailDeliveryException;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
+import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
@@ -71,9 +73,26 @@ public class EmailService {
 
             helper.setText(content2, true);
             mailSender.send(message);
-        } catch (MessagingException e) { // 메일 발송 실패 에러
-            // todo: 나중에 전역 예외 처리기에서 다룰 커스텀 예외를 던지는 것이 좋음
-            throw new RuntimeException("메일 발송 중 오류가 발생했습니다.", e);
+        } catch (MessagingException e) {
+            throw new EmailDeliveryException(
+                    "이메일 인증 발송 실패 [단계: MIME_MESSAGE_BUILD] [to: " + toAddress + "] " +
+                            "[원인타입: " + e.getClass().getSimpleName() + "] " +
+                            "[원인메시지: " + safeMessage(e) + "]",
+                    e
+            );
+        } catch (MailException e) {
+            throw new EmailDeliveryException(
+                    "이메일 인증 발송 실패 [단계: SMTP_SEND] [to: " + toAddress + "] " +
+                            "[원인타입: " + e.getClass().getSimpleName() + "] " +
+                            "[원인메시지: " + safeMessage(e) + "]",
+                    e
+            );
         }
+    }
+
+    private String safeMessage(Throwable throwable) {
+        return throwable.getMessage() == null || throwable.getMessage().isBlank()
+                ? "메시지 없음"
+                : throwable.getMessage();
     }
 }

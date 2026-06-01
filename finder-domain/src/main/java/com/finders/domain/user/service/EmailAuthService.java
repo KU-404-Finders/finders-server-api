@@ -1,5 +1,6 @@
 package com.finders.domain.user.service;
 
+import com.finders.common.exception.RedisOperationException;
 import com.finders.external.email.service.EmailService;
 import com.finders.external.redis.service.RedisService;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +24,17 @@ public class EmailAuthService {
 
         // 2. Redis에 저장 (Key: 이메일, Value: 인증코드, TTL: 5분)
         // 나중에 사용자가 코드를 입력했을 때 이메일을 키로 조회하기 위해
-        redisService.setValues(email, authCode, Duration.ofMinutes(5));
+        try {
+            redisService.setValues(email, authCode, Duration.ofMinutes(5));
+        } catch (RuntimeException e) {
+            throw new RedisOperationException(
+                    "이메일 인증코드 저장 실패 [단계: REDIS_SET] [key(email): " + email + "] " +
+                            "[ttlMinutes: 5] " +
+                            "[원인타입: " + e.getClass().getSimpleName() + "] " +
+                            "[원인메시지: " + safeMessage(e) + "]",
+                    e
+            );
+        }
 
         // 3. 실제 이메일 발송
         emailService.sendEmail(email, authCode);
@@ -36,5 +47,11 @@ public class EmailAuthService {
          * "인증번호 발송을 접수했습니다"라고 즉시 응답을 주고 메일은 백그라운드에서 보내는 방식으로 개선할 수 있습니다.
          * 지금은 초기 단계이므로 직관적인 동기 방식으로 먼저 구현합니다.
          */
+    }
+
+    private String safeMessage(Throwable throwable) {
+        return throwable.getMessage() == null || throwable.getMessage().isBlank()
+                ? "메시지 없음"
+                : throwable.getMessage();
     }
 }
