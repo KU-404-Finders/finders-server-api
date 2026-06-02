@@ -58,7 +58,7 @@ set -a && source .env && set +a   # macOS/Linux. IntelliJ는 Run Configuration�
 | POST | `/api/v1/auth/reissue` | 불필요 |
 | DELETE | `/api/v1/auth/withdraw` | 필요 |
 | GET | `/api/v1/users/me` | 필요 |
-| GET | `/api/v1/found-items?buildingName={건물명}` | 불필요 |
+| GET | `/api/v1/found-items` (`buildingName` 선택) | 불필요 |
 | GET | `/api/v1/found-items/{id}` | 불필요 |
 | GET | `/api/v1/found-items/{id}/matches` | 불필요 |
 | GET | `/api/v1/lost-items` | 불필요 |
@@ -77,7 +77,7 @@ set -a && source .env && set +a   # macOS/Linux. IntelliJ는 Run Configuration�
   - **202 Accepted** — `data.status` = `CALCULATING` (계산 중, `matches`는 빈 배열)
   - **200 OK** — `data.status` = `COMPLETED`, `data.matches`에 후보 목록 (`locationScore` 0.0~1.0)
   - **503 Service Unavailable** — `data.status` = `FAILED` (서버가 재시도 스케줄링, 잠시 후 GET 재호출)
-- 대상: `SEARCHING` 상태인 반대 타입만, 기본 **최대 5건**
+- 대상: `SEARCHING` 상태인 반대 타입만, 기본 **최대 10건**
 - 프론트: 등록 성공 후 matches를 폴링하다가 `COMPLETED`가 되면 목록 표시
 - **실내:** 같은 건물·층이면 1.0, 같은 건물만이면 0.7.
 - **실외:** 분실물 경로와 습득 좌표 간 최단 거리가 50m 이내일 때만 점수가 부여됩니다(선형 감소).
@@ -95,7 +95,7 @@ set -a && source .env && set +a   # macOS/Linux. IntelliJ는 Run Configuration�
 ## 로컬 동작 참고
 
 - **DB 스키마:** JPA `ddl-auto: update` 로 최초 실행 시 테이블이 생성됩니다. 운영 환경에서는 `validate` / `none` 등으로 변경해야 합니다.
-- **파일 업로드:** 로컬은 `storage.provider: local` → `./uploads` (Git 제외). 운영(`prod` 프로필)은 S3 (`STORAGE_S3_*`, EC2 IAM Role).
+- **파일 업로드:** 로컬은 `storage.provider: local` → `./uploads` (Git 제외). 운영(`prod` 프로필)도 local 사용 시 `~/finders/uploads`를 컨테이너 `/app/uploads`에 마운트합니다.
 - **이메일 미설정:** 서버는 기동될 수 있으나, **이메일 인증 발송 API** 호출 시 `MAIL_*` 설정이 필요합니다.
 - **Redis:** 로그인·토큰 재발급·이메일 인증 코드에 사용됩니다. Docker Redis가 떠 있어야 합니다.
 
