@@ -12,6 +12,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -54,6 +55,18 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleMissingPart(MissingServletRequestPartException ex) {
         return ResponseEntity.badRequest()
                 .body(ApiResponse.fail("요청 형식이 올바르지 않습니다. form-data에 request(JSON) 파트가 필요합니다."));
+    }
+
+    /** multipart 파일 크기 초과 (spring.servlet.multipart.max-file-size) */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMaxUploadSize(MaxUploadSizeExceededException ex) {
+        log.warn("multipart 업로드 크기 초과: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(ApiResponse.fail(
+                        "이미지 크기가 서버 업로드 한도를 초과했습니다. 10MB 이하 이미지를 사용해 주세요. " +
+                                "[원인타입: " + ex.getClass().getSimpleName() + "] " +
+                                "[원인메시지: " + safeMessage(ex) + "]"
+                ));
     }
 
     /** JSON 파트 파싱 실패 (Content-Type·형식 오류 등) */
@@ -119,5 +132,11 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ApiResponse.fail(debugMessage));
+    }
+
+    private static String safeMessage(Throwable throwable) {
+        return throwable.getMessage() == null || throwable.getMessage().isBlank()
+                ? "메시지 없음"
+                : throwable.getMessage();
     }
 }
