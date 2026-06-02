@@ -14,8 +14,7 @@ logging:
     org.springframework.security: WARN
 
 storage:
-  provider: s3
-  s3:
-    bucket: ${STORAGE_S3_BUCKET}
-    region: ${AWS_REGION:ap-northeast-2}
-    public-base-url: ${STORAGE_S3_PUBLIC_BASE_URL}
+  provider: local
+  local:
+    base-path: /app/uploads
+    public-base-url: ${STORAGE_LOCAL_PUBLIC_BASE_URL}

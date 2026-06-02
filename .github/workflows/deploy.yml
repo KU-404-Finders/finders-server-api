@@ -12,7 +12,7 @@ name: CI/CD Pipeline
 
 on:
   push:
-    branches: [main]
+    branches: [ main ]
   workflow_dispatch:
 
 concurrency:
@@ -55,7 +55,7 @@ jobs:
   # ---------------------------------------------------------
   deploy:
     needs: build-and-push
-    runs-on: [self-hosted, linux, finders]
+    runs-on: [ self-hosted, linux, finders ]
 
     steps:
       - name: 다이렉트 배포 실행
@@ -85,6 +85,7 @@ jobs:
             --add-host=host.docker.internal:host-gateway \
             -p 8080:8080 \
             --env-file "$APP_HOME/.env" \
+            -v "$APP_HOME/uploads:/app/uploads" \
             "$IMAGE"
 
           echo "5. 배포 상태 확인"
