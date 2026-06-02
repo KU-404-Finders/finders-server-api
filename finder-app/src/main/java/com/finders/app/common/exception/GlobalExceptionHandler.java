@@ -3,15 +3,20 @@ package com.finders.app.common.exception;
 import com.finders.common.exception.EmailDeliveryException;
 import com.finders.common.exception.RedisOperationException;
 import com.finders.common.dto.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintDefinitionException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.server.ResponseStatusException;
@@ -19,48 +24,65 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.HashMap;
 import java.util.Map;
 
-/** 컨트롤러 예외를 {@link ApiResponse} JSON으로 변환한다. */
+/**
+ * 컨트롤러 예외를 {@link ApiResponse} JSON으로 변환한다.
+ */
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    /** {@Valid} 실패: 필드 오류 맵을 {errors}에 담는다. */
+    /**
+     * {@Valid} 실패: 필드 오류 맵을 {errors}에 담는다.
+     */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiResponse<Void>> handleValidationExceptions(MethodArgumentNotValidException ex) {
         Map<String, String> errors = new HashMap<>();
         ex.getBindingResult().getFieldErrors().forEach(error ->
                 errors.put(error.getField(), error.getDefaultMessage())
         );
+        logClientError(ex, HttpStatus.BAD_REQUEST.value());
         return ResponseEntity.badRequest()
                 .body(ApiResponse.<Void>fail("입력 값을 확인해 주세요.", errors));
     }
 
-    /** {ResponseStatusException}: 404 등 HTTP 상태와 메시지를 그대로 반환한다. */
+    /**
+     * {ResponseStatusException}: 404 등 HTTP 상태와 메시지를 그대로 반환한다.
+     */
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ApiResponse<Void>> handleResponseStatus(ResponseStatusException ex) {
         String message = ex.getReason() != null ? ex.getReason() : "요청을 처리할 수 없습니다.";
+        int status = ex.getStatusCode().value();
+        logClientError(ex, status);
         return ResponseEntity.status(ex.getStatusCode())
                 .body(ApiResponse.fail(message));
     }
 
-    /** {@code IllegalArgumentException}, {@code IllegalStateException} 등 비즈니스 예외. */
+    /**
+     * {@code IllegalArgumentException}, {@code IllegalStateException} 등 비즈니스 예외.
+     */
     @ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class})
     public ResponseEntity<ApiResponse<Void>> handleBusinessExceptions(RuntimeException ex) {
+        logClientError(ex, HttpStatus.BAD_REQUEST.value());
         return ResponseEntity.badRequest()
                 .body(ApiResponse.<Void>fail(ex.getMessage()));
     }
 
-    /** multipart {@code request} 파트 누락 등 */
+    /**
+     * multipart {@code request} 파트 누락 등
+     */
     @ExceptionHandler(MissingServletRequestPartException.class)
     public ResponseEntity<ApiResponse<Void>> handleMissingPart(MissingServletRequestPartException ex) {
+        logClientError(ex, HttpStatus.BAD_REQUEST.value());
         return ResponseEntity.badRequest()
                 .body(ApiResponse.fail("요청 형식이 올바르지 않습니다. form-data에 request(JSON) 파트가 필요합니다."));
     }
 
-    /** multipart 파일 크기 초과 (spring.servlet.multipart.max-file-size) */
+    /**
+     * multipart 파일 크기 초과 (spring.servlet.multipart.max-file-size)
+     */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ApiResponse<Void>> handleMaxUploadSize(MaxUploadSizeExceededException ex) {
-        log.warn("multipart 업로드 크기 초과: {}", ex.getMessage());
+        logClientError(ex, HttpStatus.PAYLOAD_TOO_LARGE.value());
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
                 .body(ApiResponse.fail(
                         "이미지 크기가 서버 업로드 한도를 초과했습니다. 10MB 이하 이미지를 사용해 주세요. " +
@@ -69,23 +91,32 @@ public class GlobalExceptionHandler {
                 ));
     }
 
-    /** JSON 파트 파싱 실패 (Content-Type·형식 오류 등) */
+    /**
+     * JSON 파트 파싱 실패 (Content-Type·형식 오류 등)
+     */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiResponse<Void>> handleNotReadable(HttpMessageNotReadableException ex) {
+        logClientError(ex, HttpStatus.BAD_REQUEST.value());
         return ResponseEntity.badRequest()
                 .body(ApiResponse.fail("요청 JSON을 읽을 수 없습니다. request 파트의 Content-Type과 JSON 형식을 확인해 주세요."));
     }
 
-    /** Bean Validation 설정 오류 (예: UpdateRequest에 맞는 Validator 없음) */
+    /**
+     * Bean Validation 설정 오류 (예: UpdateRequest에 맞는 Validator 없음)
+     */
     @ExceptionHandler(ConstraintDefinitionException.class)
     public ResponseEntity<ApiResponse<Void>> handleConstraintDefinition(ConstraintDefinitionException ex) {
+        log.error("Bean Validation 설정 예외", ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ApiResponse.fail("서버 검증 설정 오류입니다. 관리자에게 문의해 주세요."));
     }
 
-    /** DB unique 제약 등 (습득물 수정 시 associatedBuildings 재삽입 타이밍 이슈 등) */
+    /**
+     * DB unique 제약 등 (습득물 수정 시 associatedBuildings 재삽입 타이밍 이슈 등)
+     */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiResponse<Void>> handleDataIntegrity(DataIntegrityViolationException ex) {
+        logClientError(ex, HttpStatus.CONFLICT.value());
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(ApiResponse.fail("데이터 충돌이 발생했습니다. 요청을 확인해 주세요."));
     }
@@ -134,9 +165,54 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.fail(debugMessage));
     }
 
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex) {
+        logClientError(ex, HttpStatus.METHOD_NOT_ALLOWED.value());
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+                .body(ApiResponse.fail("지원하지 않는 HTTP 메서드입니다."));
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex) {
+        logClientError(ex, HttpStatus.UNSUPPORTED_MEDIA_TYPE.value());
+        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+                .body(ApiResponse.fail("지원하지 않는 Content-Type입니다. API 문서를 확인해 주세요."));
+    }
+
     private static String safeMessage(Throwable throwable) {
         return throwable.getMessage() == null || throwable.getMessage().isBlank()
                 ? "메시지 없음"
                 : throwable.getMessage();
+    }
+
+    // 4xx 등 클라이언트/요청 오류를 한 줄로 남김
+    private void logClientError(Exception ex, int status) {
+        HttpServletRequest request = currentRequest();
+        if (request == null) {
+            log.warn(
+                    "API client error status={} type={} msg={}",
+                    status,
+                    ex.getClass().getSimpleName(),
+                    safeMessage(ex)
+            );
+            return;
+        }
+
+        log.warn(
+                "API client error {} {} status={} type={} msg={}",
+                request.getMethod(),
+                request.getRequestURI(),
+                status,
+                ex.getClass().getSimpleName(),
+                safeMessage(ex)
+        );
+    }
+
+    private HttpServletRequest currentRequest() {
+        var attributes = RequestContextHolder.getRequestAttributes();
+        if (attributes instanceof ServletRequestAttributes servletRequestAttributes) {
+            return servletRequestAttributes.getRequest();
+        }
+        return null;
     }
 }

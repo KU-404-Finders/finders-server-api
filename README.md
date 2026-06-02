@@ -95,7 +95,7 @@ set -a && source .env && set +a   # macOS/Linux. IntelliJ는 Run Configuration�
 ## 로컬 동작 참고
 
 - **DB 스키마:** JPA `ddl-auto: update` 로 최초 실행 시 테이블이 생성됩니다. 운영 환경에서는 `validate` / `none` 등으로 변경해야 합니다.
-- **파일 업로드:** `storage.provider: local` → 프로젝트 루트 `./uploads` (Git 제외)
+- **파일 업로드:** 로컬은 `storage.provider: local` → `./uploads` (Git 제외). 운영(`prod` 프로필)은 S3 (`STORAGE_S3_*`, EC2 IAM Role).
 - **이메일 미설정:** 서버는 기동될 수 있으나, **이메일 인증 발송 API** 호출 시 `MAIL_*` 설정이 필요합니다.
 - **Redis:** 로그인·토큰 재발급·이메일 인증 코드에 사용됩니다. Docker Redis가 떠 있어야 합니다.
 

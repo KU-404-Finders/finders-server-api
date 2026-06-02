@@ -1,5 +1,6 @@
 package com.finders.app.auth.jwt;
 
+import com.finders.app.common.filter.AccessLogAttributes;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -45,6 +46,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
                 // 5. SecurityContext에 인증 정보 저장 -> 이제 컨트롤러에서 이 유저가 누군지 알 수 있습니다
                 SecurityContextHolder.getContext().setAuthentication(authentication);
+                request.setAttribute(AccessLogAttributes.AUTHENTICATED_USER, email);
             }
         } catch (Exception ex) {
             // 토큰 검증 실패 시 로그만 남기고 다음 필터로 넘깁니다. (인증되지 않은 상태로 처리됨)
