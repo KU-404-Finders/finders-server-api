@@ -302,6 +302,7 @@ public class LostItemService {
         return LostItemResponse.builder()
                 .id(lostItem.getId())
                 .userId(lostItem.getUser().getId())
+                .userName(lostItem.getUser().getName())
                 .title(lostItem.getTitle())
                 .kind(lostItem.getKind())
                 .content(lostItem.getContent())

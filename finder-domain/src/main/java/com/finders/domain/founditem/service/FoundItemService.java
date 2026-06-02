@@ -305,6 +305,7 @@ public class FoundItemService {
         return FoundItemResponse.builder()
                 .id(foundItem.getId())
                 .userId(foundItem.getUser().getId())
+                .userName(foundItem.getUser().getName())
                 .title(foundItem.getTitle())
                 .kind(foundItem.getKind())
                 .content(foundItem.getContent())

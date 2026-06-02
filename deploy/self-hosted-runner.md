@@ -16,7 +16,6 @@
 ```text
 ~/finders/
 ├── .env                 # deploy.yml 이 --env-file 로 사용
-├── uploads/             # 업로드 파일
 ├── docker-compose.yaml  # DB·Redis
 ├── Dockerfile
 └── ...
@@ -30,9 +29,8 @@ GitHub → **Settings → Actions → Runners** → `Idle`, labels: `self-hosted
 
 ```bash
 git clone <repository-url> ~/finders
-mkdir -p ~/finders/uploads
 cp ~/finders/.env.example ~/finders/.env
-nano ~/finders/.env   # EC2용 SPRING_*, STORAGE_* 주석 해제·수정
+nano ~/finders/.env   # EC2용 SPRING_*, STORAGE_S3_* 주석 해제·수정
 
 cd ~/finders
 docker compose up -d

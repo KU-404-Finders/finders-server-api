@@ -20,6 +20,9 @@ public class FoundItemResponse {
     @Schema(description = "작성자 ID", example = "3")
     private final Long userId;
 
+    @Schema(description = "작성자 이름", example = "채민지")
+    private final String userName;
+
     @Schema(description = "제목", example = "검은 지갑 습득")
     private final String title;
 

@@ -6,24 +6,14 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.Map;
-
 @RequiredArgsConstructor
 public class LocalObjectStorageService implements ObjectStorageService {
-
-    private static final Map<String, String> EXTENSION_BY_CONTENT_TYPE = Map.of(
-            "image/jpeg", ".jpg",
-            "image/jpg", ".jpg",
-            "image/png", ".png",
-            "image/webp", ".webp"
-    );
 
     private final StorageProperties.Local properties;
 
     @Override
     public String upload(byte[] data, String contentType, String keyPrefix) {
-        String extension = EXTENSION_BY_CONTENT_TYPE.getOrDefault(contentType, "");
-        String objectKey = keyPrefix + extension;
+        String objectKey = StorageObjectKeys.withExtension(keyPrefix, contentType);
 
         Path basePath = Paths.get(properties.getBasePath()).toAbsolutePath().normalize();
         Path targetPath = basePath.resolve(objectKey).normalize();

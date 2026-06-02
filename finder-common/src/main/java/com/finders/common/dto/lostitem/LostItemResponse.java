@@ -13,16 +13,19 @@ import java.util.List;
 @Builder
 public class LostItemResponse {
 
-    @Schema(description = "분실물 ID")
+    @Schema(description = "분실물 ID", example = "1")
     private final Long id;
 
-    @Schema(description = "작성자 ID")
+    @Schema(description = "작성자 ID", example = "3")
     private final Long userId;
 
-    @Schema(description = "제목")
+    @Schema(description = "작성자 이름", example = "채민지")
+    private final String userName;
+
+    @Schema(description = "제목", example = "검은 지갑 분실")
     private final String title;
 
-    @Schema(description = "분류")
+    @Schema(description = "분류", example = "지갑")
     private final String kind;
 
     @Schema(description = "상세 내용")
