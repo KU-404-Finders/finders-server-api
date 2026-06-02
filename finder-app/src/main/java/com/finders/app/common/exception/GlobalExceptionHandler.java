@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -75,6 +76,23 @@ public class GlobalExceptionHandler {
         logClientError(ex, HttpStatus.BAD_REQUEST.value());
         return ResponseEntity.badRequest()
                 .body(ApiResponse.fail("요청 형식이 올바르지 않습니다. form-data에 request(JSON) 파트가 필요합니다."));
+    }
+
+    /**
+     * multipart 본문 파싱 실패 (boundary 누락, Content-Type만 지정, 손상된 form-data 등).
+     * 클라이언트 요청 형식 오류이므로 500이 아닌 400으로 응답한다.
+     */
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMultipart(MultipartException ex) {
+        logClientError(ex, HttpStatus.BAD_REQUEST.value());
+        return ResponseEntity.badRequest()
+                .body(ApiResponse.fail(
+                        "multipart/form-data 요청 형식이 올바르지 않습니다. "
+                                + "request(JSON) 파트와 image(파일) 파트를 boundary가 포함된 form-data로 전송해 주세요. "
+                                + "Content-Type 헤더에 boundary를 직접 넣지 말고, 클라이언트(OkHttp·curl -F)가 생성하도록 하세요. "
+                                + "[원인타입: " + ex.getClass().getSimpleName() + "] "
+                                + "[원인메시지: " + safeMessage(ex) + "]"
+                ));
     }
 
     /**
