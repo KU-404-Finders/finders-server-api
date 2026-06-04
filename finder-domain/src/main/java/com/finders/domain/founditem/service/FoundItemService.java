@@ -53,7 +53,6 @@ public class FoundItemService {
 
     private static final String NOT_FOUND_MESSAGE = "존재하지 않는 습득물입니다.";
     private static final String FORBIDDEN_MESSAGE = "작성자만 습득물을 수정하거나 삭제할 수 있습니다.";
-    private static final String CONFLICT_MESSAGE = "이미 반환 완료된 습득물은 수정·삭제할 수 없습니다.";
 
     private final FoundItemRepository foundItemRepository;
     private final FoundItemCommentRepository foundItemCommentRepository;
@@ -143,7 +142,7 @@ public class FoundItemService {
             FoundItemUpdateRequest request,
             MultipartFile image
     ) {
-        FoundItem foundItem = getOwnedSearchingFoundItem(userEmail, id);
+        FoundItem foundItem = getOwnedFoundItem(userEmail, id);
 
         FoundItemLocationRequest location = request.getLocation();
         campusLocationValidator.validate(location);
@@ -168,13 +167,15 @@ public class FoundItemService {
         foundItemRepository.flush();
         appendAssociatedBuildings(foundItem, location);
 
-        eventPublisher.publishEvent(new FoundItemRegisteredEvent(id));
+        if (foundItem.getItemStatus() == ItemStatus.SEARCHING) {
+            eventPublisher.publishEvent(new FoundItemRegisteredEvent(id));
+        }
         return toResponse(foundItem);
     }
 
     @Transactional
     public void delete(String userEmail, Long id) {
-        FoundItem foundItem = getOwnedSearchingFoundItem(userEmail, id);
+        FoundItem foundItem = getOwnedFoundItem(userEmail, id);
 
         objectStorageService.deleteIfExists(foundItem.getImageUrl());
         foundItemCommentRepository.deleteByFoundItemId(id);
@@ -207,16 +208,12 @@ public class FoundItemService {
         return itemMatchJobService.getFoundItemMatchesResult(id);
     }
 
-    private FoundItem getOwnedSearchingFoundItem(String userEmail, Long id) {
+    private FoundItem getOwnedFoundItem(String userEmail, Long id) {
         FoundItem foundItem = foundItemRepository.findByIdWithAssociatedBuildings(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, NOT_FOUND_MESSAGE));
 
         if (!Objects.equals(foundItem.getUser().getEmail(), userEmail)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, FORBIDDEN_MESSAGE);
-        }
-
-        if (foundItem.getItemStatus() != ItemStatus.SEARCHING) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, CONFLICT_MESSAGE);
         }
 
         return foundItem;

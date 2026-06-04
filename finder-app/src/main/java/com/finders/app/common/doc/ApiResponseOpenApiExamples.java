@@ -285,9 +285,6 @@ public final class ApiResponseOpenApiExamples {
     public static final String FOUND_ITEM_MODIFY_FORBIDDEN_403 =
             "{\"success\":false,\"message\":\"작성자만 습득물을 수정하거나 삭제할 수 있습니다.\",\"data\":null,\"errors\":null}";
 
-    public static final String FOUND_ITEM_MODIFY_CONFLICT_409 =
-            "{\"success\":false,\"message\":\"이미 반환 완료된 습득물은 수정·삭제할 수 없습니다.\",\"data\":null,\"errors\":null}";
-
     public static final String FOUND_ITEM_DELETE_200 =
             "{\"success\":true,\"message\":\"습득물이 삭제되었습니다.\",\"data\":null}";
 
@@ -480,9 +477,6 @@ public final class ApiResponseOpenApiExamples {
 
     public static final String LOST_ITEM_MODIFY_FORBIDDEN_403 =
             "{\"success\":false,\"message\":\"작성자만 분실물을 수정하거나 삭제할 수 있습니다.\",\"data\":null,\"errors\":null}";
-
-    public static final String LOST_ITEM_MODIFY_CONFLICT_409 =
-            "{\"success\":false,\"message\":\"이미 해결 완료된 분실물은 수정·삭제할 수 없습니다.\",\"data\":null,\"errors\":null}";
 
     public static final String LOST_ITEM_DELETE_200 =
             "{\"success\":true,\"message\":\"분실물이 삭제되었습니다.\",\"data\":null}";

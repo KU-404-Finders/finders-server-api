@@ -317,7 +317,8 @@ public class FoundItemController {
             summary = "습득물 수정",
             description = "multipart/form-data로 request(JSON)와 image(선택)를 전송합니다. "
                     + "새 image를 내면 기존 로컬 이미지 파일은 삭제되고 URL이 교체됩니다. "
-                    + "위치 변경 시 associatedBuildingNames가 재계산됩니다. SEARCHING·작성자만 수정 가능. JWT 필요."
+                    + "위치 변경 시 associatedBuildingNames가 재계산됩니다. "
+                    + "SEARCHING·RETURNED 상태 모두 작성자가 수정 가능. JWT 필요."
     )
     @SecurityRequirement(name = OpenApiConstants.JWT_SCHEME)
     @Parameters({
@@ -411,18 +412,6 @@ public class FoundItemController {
                                     value = ApiResponseOpenApiExamples.FOUND_ITEM_NOT_FOUND_404
                             )
                     )
-            ),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(
-                    responseCode = "409",
-                    description = "이미 반환 완료",
-                    content = @Content(
-                            mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            schema = @Schema(implementation = ApiResponseVoidDoc.class),
-                            examples = @ExampleObject(
-                                    name = "충돌",
-                                    value = ApiResponseOpenApiExamples.FOUND_ITEM_MODIFY_CONFLICT_409
-                            )
-                    )
             )
     })
     @PatchMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -438,7 +427,8 @@ public class FoundItemController {
 
     @Operation(
             summary = "습득물 삭제",
-            description = "작성자만 SEARCHING 상태 습득물을 삭제합니다. 댓글·매칭 job·이미지 파일도 함께 정리합니다. JWT 필요."
+            description = "작성자만 습득물을 삭제합니다 (SEARCHING·RETURNED 모두 가능). "
+                    + "댓글·매칭 job·이미지 파일도 함께 정리합니다. JWT 필요."
     )
     @SecurityRequirement(name = OpenApiConstants.JWT_SCHEME)
     @ApiResponses({
@@ -480,18 +470,6 @@ public class FoundItemController {
                             examples = @ExampleObject(
                                     name = "없음",
                                     value = ApiResponseOpenApiExamples.FOUND_ITEM_NOT_FOUND_404
-                            )
-                    )
-            ),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(
-                    responseCode = "409",
-                    description = "이미 반환 완료",
-                    content = @Content(
-                            mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            schema = @Schema(implementation = ApiResponseVoidDoc.class),
-                            examples = @ExampleObject(
-                                    name = "충돌",
-                                    value = ApiResponseOpenApiExamples.FOUND_ITEM_MODIFY_CONFLICT_409
                             )
                     )
             )
