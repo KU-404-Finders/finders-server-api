@@ -44,7 +44,6 @@ public class LostItemService {
 
     private static final String NOT_FOUND_MESSAGE = "존재하지 않는 분실물입니다.";
     private static final String FORBIDDEN_MESSAGE = "작성자만 분실물을 수정하거나 삭제할 수 있습니다.";
-    private static final String CONFLICT_MESSAGE = "이미 해결 완료된 분실물은 수정·삭제할 수 없습니다.";
 
     private final LostItemRepository lostItemRepository;
     private final LostItemCommentRepository lostItemCommentRepository;
@@ -103,7 +102,7 @@ public class LostItemService {
 
     @Transactional
     public LostItemResponse update(String userEmail, Long id, LostItemUpdateRequest request, MultipartFile image) {
-        LostItem lostItem = getOwnedSearchingLostItem(userEmail, id);
+        LostItem lostItem = getOwnedLostItem(userEmail, id);
 
         validateLocations(request);
 
@@ -127,13 +126,15 @@ public class LostItemService {
         appendIndoorSpots(lostItem, request.getIndoorSpots());
         appendOutdoorPoints(lostItem, request.getOutdoorPoints());
 
-        eventPublisher.publishEvent(new LostItemRegisteredEvent(id));
+        if (lostItem.getItemStatus() == ItemStatus.SEARCHING) {
+            eventPublisher.publishEvent(new LostItemRegisteredEvent(id));
+        }
         return toResponse(lostItem);
     }
 
     @Transactional
     public void delete(String userEmail, Long id) {
-        LostItem lostItem = getOwnedSearchingLostItem(userEmail, id);
+        LostItem lostItem = getOwnedLostItem(userEmail, id);
 
         objectStorageService.deleteIfExists(lostItem.getImageUrl());
 
@@ -196,16 +197,12 @@ public class LostItemService {
         return itemMatchJobService.getLostItemMatchesResult(id);
     }
 
-    private LostItem getOwnedSearchingLostItem(String userEmail, Long id) {
+    private LostItem getOwnedLostItem(String userEmail, Long id) {
         LostItem lostItem = lostItemRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, NOT_FOUND_MESSAGE));
 
         if (!Objects.equals(lostItem.getUser().getEmail(), userEmail)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, FORBIDDEN_MESSAGE);
-        }
-
-        if (lostItem.getItemStatus() != ItemStatus.SEARCHING) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, CONFLICT_MESSAGE);
         }
 
         return lostItem;

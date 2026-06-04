@@ -254,7 +254,7 @@ val json = gson.toJson(createRequest).toRequestBody("application/json".toMediaTy
 | 400 | 검증 실패, 비즈니스 오류 |
 | 403 | 미인증(Spring) 또는 작성자 불일치(ApiResponse) |
 | 404 | 리소스 없음 |
-| 409 | 이미 `RETURNED` 상태에서 수정/삭제/중복 처리 |
+| 409 | 이미 `RETURNED` 상태에서 중복 상태 변경 (`PATCH .../status`) |
 | 503 | 매칭 `FAILED` (`success: true` 유지) |
 | 500 | 서버 내부 오류 |
 
@@ -730,10 +730,10 @@ Android 파싱: `LocalDateTime` 또는 `Instant` 파서 설정 시 timezone 주�
 | 규칙 | 내용 |
 |------|------|
 | 작성자 | JWT 이메일 = 등록자만 |
-| 상태 | `SEARCHING`만 수정 가능 |
+| 상태 | `SEARCHING`·`RETURNED` 모두 수정 가능 (`itemStatus`는 유지) |
 | 이미지 | `image` 미전송 → 기존 URL 유지. 전송 시 교체·기존 파일 삭제 |
 | 위치 | `location` 전체 교체, `associatedBuildingNames` 재계산 |
-| 매칭 | 수정 후 매칭 job **재계산** |
+| 매칭 | `SEARCHING` 상태에서만 수정 후 매칭 job **재계산** |
 
 **Form Parts:** `request` (JSON, 필수), `image` (선택)
 
@@ -755,7 +755,6 @@ Android 파싱: `LocalDateTime` 또는 `Instant` 파서 설정 시 timezone 주�
 |------|---------|
 | 403 | `작성자만 습득물을 수정하거나 삭제할 수 있습니다.` |
 | 404 | `존재하지 않는 습득물입니다.` |
-| 409 | `이미 반환 완료된 습득물은 수정·삭제할 수 없습니다.` |
 
 ---
 
@@ -765,6 +764,8 @@ Android 파싱: `LocalDateTime` 또는 `Instant` 파서 설정 시 timezone 주�
 |------|-----|
 | **Method / URL** | `DELETE /api/v1/found-items/{id}` |
 | **인증** | JWT **필수** |
+
+**규칙:** 작성자만, `SEARCHING`·`RETURNED` 모두 삭제 가능
 
 **연쇄 삭제:** 이미지 파일 → 댓글 전체 → 매칭 job(Redis) → 습득물 엔티티
 
@@ -1093,6 +1094,8 @@ Base path: `/api/v1/found-items/{foundItemId}/comments`
 
 **위치:** `indoorSpots`·`outdoorPoints` **전체 교체** (기존 삭제 후 재등록)
 
+**규칙:** 작성자만, `SEARCHING`·`RETURNED` 모두 수정 가능 (`itemStatus`는 유지). `SEARCHING` 상태에서만 수정 후 매칭 job 재계산.
+
 **성공 (200)** — `message`: `"분실물이 수정되었습니다."`
 
 **실패**
@@ -1101,7 +1104,6 @@ Base path: `/api/v1/found-items/{foundItemId}/comments`
 |------|---------|
 | 403 | `작성자만 분실물을 수정하거나 삭제할 수 있습니다.` |
 | 404 | `존재하지 않는 분실물입니다.` |
-| 409 | `이미 해결 완료된 분실물은 수정·삭제할 수 없습니다.` |
 
 ---
 
@@ -1111,6 +1113,8 @@ Base path: `/api/v1/found-items/{foundItemId}/comments`
 |------|-----|
 | **Method / URL** | `DELETE /api/v1/lost-items/{id}` |
 | **인증** | JWT **필수** |
+
+**규칙:** 작성자만, `SEARCHING`·`RETURNED` 모두 삭제 가능
 
 **성공 (200)**
 
@@ -1360,7 +1364,8 @@ api.createFoundItem(
 
 ### 11.5 작성자 권한 UI
 
-- `userId`(상세 응답) vs 로그인 사용자 ID 비교 → 수정/삭제/반환완료 버튼 노출
+- `userId`(상세 응답) vs 로그인 사용자 ID 비교 → 수정/삭제/반환(해결)완료 버튼 노출
+- `SEARCHING`·`RETURNED` 모두 작성자는 수정·삭제 가능 (공개 목록에는 `SEARCHING`만 노출)
 - 서버도 동일 검증 (403)
 
 ### 11.6 OpenAPI 코드 생성 (권장)
@@ -1410,11 +1415,11 @@ curl -s http://localhost:8080/v3/api-docs -o openapi.json
 | GET users/me | O | - | - | O | - | - | - |
 | GET found-items (목록) | O | - | O** | - | - | - | - |
 | GET found-items/{id} | O | - | - | - | O | - | - |
-| POST/PATCH found-items | O | - | O | O | O | O | - |
+| POST/PATCH found-items | O | - | O | O | O | - | - |
 | GET found-items/{id}/matches | O | O | - | - | O | - | O |
 | PATCH found-items/{id}/status | O | - | - | O | O | O | - |
 | Found item comments | O | - | O | O | O | - | - |
-| Lost items (대칭) | O | - | O | O | O | O | - |
+| Lost items (대칭) | O | - | O | O | O | - | - |
 | GET lost-items/{id}/matches | O | O | - | - | O | - | O |
 | Lost item comments | O | - | O | O | O | - | - |
 
