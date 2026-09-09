@@ -1,0 +1,82 @@
+services:
+  finders-db:
+    # 현재 애플리케이션은 pgvector 확장을 사용하지 않는다.
+    image: postgres:17-alpine
+    container_name: finders-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB must be set in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER must be set in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+    volumes:
+      - finders-postgres-data:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  finders-redis:
+    image: redis:7.4-alpine
+    container_name: finders-redis
+    restart: unless-stopped
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  finders-server:
+    # deploy.yml이 .deploy.env에 immutable commit SHA 태그를 기록한다.
+    image: ${FINDERS_IMAGE:?FINDERS_IMAGE must be provided through .deploy.env}
+    container_name: finders-server
+    restart: unless-stopped
+    # bind mount uploads의 소유자(홈서버 hyungyu)와 동일한 UID/GID로 실행한다.
+    user: "${FINDERS_CONTAINER_UID:?FINDERS_CONTAINER_UID must be set in .env}:${FINDERS_CONTAINER_GID:?FINDERS_CONTAINER_GID must be set in .env}"
+    depends_on:
+      finders-db:
+        condition: service_healthy
+      finders-redis:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:postgresql://finders-db:5432/finders_db
+      SPRING_DATA_REDIS_HOST: finders-redis
+      SPRING_DATA_REDIS_PORT: 6379
+    volumes:
+      - ./uploads:/app/uploads
+    networks:
+      - internal
+      - proxy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
+      - "traefik.http.routers.finders.rule=Host(`finders.hyungyu.dev`)"
+      - "traefik.http.routers.finders.entrypoints=websecure"
+      - "traefik.http.routers.finders.tls=true"
+      - "traefik.http.routers.finders.tls.certresolver=cloudflare"
+      - "traefik.http.services.finders.loadbalancer.server.port=8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8080/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 9
+      start_period: 60s
+
+volumes:
+  finders-postgres-data:
+    name: finders-postgres-data
+
+networks:
+  internal:
+    name: finders-internal
+  proxy:
+    external: true

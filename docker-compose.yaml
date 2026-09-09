@@ -1,4 +1,4 @@
-# 로컬 개발·EC2 인프라 공용 (EC2: 레포 clone 후 docker compose up -d)
+# 로컬 개발용 인프라입니다. 홈서버 운영 배포에는 docker-compose.home.yml을 사용합니다.
 services:
   finders-db:
     image: ankane/pgvector:latest # pgvector가 내장된 최적화 이미지

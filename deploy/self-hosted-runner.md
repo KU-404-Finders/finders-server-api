@@ -1,46 +1,45 @@
-# Self-Hosted Runner + deploy.yml 배포 가이드
+# 홈서버 Self-Hosted Runner + deploy.yml 배포 가이드
 
 ## 이름 정리
 
 | 항목 | 값 |
 |------|-----|
-| Docker Hub 이미지 | `<DOCKERHUB_USERNAME>/finders-server:latest` |
-| EC2 앱 디렉터리 | `~/finders/` |
+| 배포 이미지 | `ghcr.io/ku-404-finders/finders-server-api:<commit-sha>` |
+| 홈서버 앱 디렉터리 | `/home/hyungyu/services/finders/` |
 | Docker 컨테이너 이름 | `finders-server` |
-| 환경 변수 파일 | `~/finders/.env` |
+| 운영 환경 변수 파일 | `/home/hyungyu/services/finders/.env` |
+| 이미지 태그 파일 | `/home/hyungyu/services/finders/.deploy.env` (workflow 관리) |
 
-## EC2 디렉터리 구조 (권장)
+## 홈서버 디렉터리 구조
 
-레포를 **`~/finders`에 clone**하면 `.env`, `uploads`, `docker-compose.yaml`이 한곳에 모입니다.
+배포 workflow가 Compose 파일을 복사합니다. `.env`와 `uploads`는 운영 데이터이므로 workflow가 덮어쓰지 않습니다.
 
 ```text
-~/finders/
-├── .env                 # deploy.yml 이 --env-file 로 사용
+~/services/finders/
+├── .env                 # 수동 관리하는 운영 비밀값
+├── .deploy.env          # 배포할 GHCR commit SHA tag (workflow 관리)
 ├── uploads/             # 업로드 파일 (컨테이너 /app/uploads 와 마운트)
-├── docker-compose.yaml  # DB·Redis
-├── Dockerfile
-└── ...
+└── compose.yaml         # deploy.yml이 docker-compose.home.yml에서 복사
 ```
 
 ## 1. Runner 확인
 
 GitHub → **Settings → Actions → Runners** → `Idle`, labels: `self-hosted`, `linux`, `finders`
 
-## 2. EC2 준비 (1회)
+## 2. 홈서버 준비 (1회)
 
 ```bash
-git clone <repository-url> ~/finders
-mkdir -p ~/finders/uploads
-cp ~/finders/.env.example ~/finders/.env
-nano ~/finders/.env   # EC2용 SPRING_* 주석 해제·수정, STORAGE_LOCAL_PUBLIC_BASE_URL 설정
-
-cd ~/finders
-docker compose up -d
+mkdir -p /home/hyungyu/services/finders/uploads
+cp .env.example /home/hyungyu/services/finders/.env
+# .env의 POSTGRES_PASSWORD, JWT_SECRET, MAIL_* 값을 실제 운영값으로 교체
+# FINDERS_CONTAINER_UID/GID에는 `id -u hyungyu`, `id -g hyungyu` 결과를 입력
 ```
 
-## 3. GitHub Secrets
+`proxy` Docker network와 Traefik은 홈서버 인프라에서 이미 운영 중이어야 합니다. 이 서비스의 Compose는 8080, 5432, 6379 포트를 호스트에 publish하지 않습니다.
 
-`DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`
+## 3. GitHub Actions 권한
+
+`deploy.yml`은 `GITHUB_TOKEN`과 `packages: write` 권한으로 GHCR을 사용합니다. Docker Hub Secret은 필요하지 않습니다.
 
 ## 4. 배포
 
@@ -50,14 +49,15 @@ docker compose up -d
 ## 5. 배포 후 확인
 
 ```bash
-sudo docker ps --filter name=finders-server
-curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/swagger-ui.html
+cd /home/hyungyu/services/finders
+docker compose --env-file .env --env-file .deploy.env ps
+curl -fsS https://finders.hyungyu.dev/actuator/health
 ```
 
 ## 6. 문제 해결
 
 | 증상 | 조치 |
 |------|------|
-| `env file not found` | `~/finders/.env` 존재 확인 |
-| `pull finders-api` 실패 | 이미지 이름은 **finders-server** (finders-api 아님) |
-| 예전 컨테이너 잔존 | `sudo docker rm -f finders-api finders-server` 후 재배포 |
+| `env file not found` | `/home/hyungyu/services/finders/.env` 존재 확인 |
+| GHCR pull 실패 | 패키지 접근 권한과 Runner의 GHCR login 단계 확인 |
+| health check 실패 | `docker compose --env-file .env --env-file .deploy.env logs finders-server`로 앱·DB·Redis 연결 오류 확인 |
