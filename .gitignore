@@ -47,3 +47,4 @@ uploads/
 
 # Local environment (secrets)
 .env
+.deploy.env

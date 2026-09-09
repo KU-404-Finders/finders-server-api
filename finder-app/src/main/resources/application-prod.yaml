@@ -1,9 +1,23 @@
 spring:
   jpa:
+    # 현재 Flyway 같은 스키마 migration 도구가 없고, 이번 홈서버 DB는 빈 DB로 시작한다.
+    # migration 도입 전까지는 기존 운영 동작과 같게 JPA가 스키마를 생성·갱신한다.
+    hibernate:
+      ddl-auto: update
     properties:
       hibernate:
         show_sql: false
         format_sql: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      # DB·Redis 상태의 세부 정보나 예외 메시지를 외부에 노출하지 않는다.
+      show-details: never
 
 logging:
   level:

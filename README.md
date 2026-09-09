@@ -95,7 +95,7 @@ set -a && source .env && set +a   # macOS/Linux. IntelliJ는 Run Configuration�
 ## 로컬 동작 참고
 
 - **DB 스키마:** JPA `ddl-auto: update` 로 최초 실행 시 테이블이 생성됩니다. 운영 환경에서는 `validate` / `none` 등으로 변경해야 합니다.
-- **파일 업로드:** 로컬은 `storage.provider: local` → `./uploads` (Git 제외). 운영(`prod` 프로필)도 local 사용 시 `~/finders/uploads`를 컨테이너 `/app/uploads`에 마운트합니다.
+- **파일 업로드:** 로컬은 `storage.provider: local` → `./uploads` (Git 제외)입니다. 홈서버 운영(`prod` 프로필)은 `/home/hyungyu/services/finders/uploads`를 컨테이너 `/app/uploads`에 마운트합니다.
 - **이메일 미설정:** 서버는 기동될 수 있으나, **이메일 인증 발송 API** 호출 시 `MAIL_*` 설정이 필요합니다.
 - **Redis:** 로그인·토큰 재발급·이메일 인증 코드에 사용됩니다. Docker Redis가 떠 있어야 합니다.
 
@@ -104,13 +104,13 @@ set -a && source .env && set +a   # macOS/Linux. IntelliJ는 Run Configuration�
 | 워크플로 | 트리거 | 실행 환경 |
 |----------|--------|-----------|
 | [ci.yml](.github/workflows/ci.yml) | PR, `develop`, `feat/**` | GitHub-hosted — 테스트·JAR 빌드 |
-| [deploy.yml](.github/workflows/deploy.yml) | `main` push, 수동 | 빌드: GitHub-hosted → 배포: **Self-Hosted Runner (EC2)** |
+| [deploy.yml](.github/workflows/deploy.yml) | `main` push, 수동 | 테스트·빌드: GitHub-hosted → 배포: **홈서버 Self-Hosted Runner** |
 
-배포는 **SSH 없이** Runner가 설치된 EC2에서 `docker pull` → `docker run` 합니다.
+배포는 **SSH 없이** 홈서버 Runner가 GHCR의 commit SHA 이미지를 pull한 뒤 Docker Compose로 실행합니다. 앱은 Traefik을 통해 `https://finders.hyungyu.dev`로만 공개되며, DB·Redis·앱 포트는 호스트에 직접 공개하지 않습니다.
 
-**Secrets:** `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`
+**GitHub 권한:** workflow의 `GITHUB_TOKEN`으로 GHCR에 이미지를 push/pull합니다. 별도 Docker Hub Secret은 사용하지 않습니다.
 
-**EC2 준비:** 레포를 `~/finders`에 clone, [`.env.example`](.env.example) → `~/finders/.env`, [`docker-compose.yaml`](docker-compose.yaml)로 DB/Redis. Docker Hub 이미지 `finders-server`, 컨테이너명 `finders-server`.
+**홈서버 준비:** `/home/hyungyu/services/finders/.env`에 [`.env.example`](.env.example)를 참고해 비밀값을 수동으로 준비합니다. `docker-compose.home.yml`은 배포 시 `compose.yaml`으로 복사되며, `.env`, `uploads/`, PostgreSQL volume은 보존됩니다.
 
 자세한 절차: [deploy/self-hosted-runner.md](deploy/self-hosted-runner.md)
 

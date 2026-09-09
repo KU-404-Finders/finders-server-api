@@ -46,6 +46,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/auth/join").permitAll()
                         .requestMatchers("/api/v1/auth/login").permitAll()
                         .requestMatchers("/api/v1/auth/reissue").permitAll()
+                        // 배포 도구가 상태만 확인할 수 있도록 health만 공개한다.
+                        // 다른 Actuator endpoint는 아래 anyRequest 규칙에 따라 인증이 필요하다.
+                        .requestMatchers("/actuator/health").permitAll()
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/uploads/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/found-items/**").permitAll()
