@@ -7,6 +7,11 @@ on:
   pull_request:
     branches: [main, develop]
 
+# 같은 PR에 새 커밋이 올라오면 이전 검증은 더 이상 의미가 없으므로 취소한다.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   test-and-build:
     runs-on: ubuntu-latest
@@ -25,8 +30,6 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run tests
-        run: ./gradlew test --no-daemon
-
-      - name: Build boot JAR
-        run: ./gradlew :finder-app:bootJar --no-daemon
+      # Gradle을 한 번만 시작해 초기화 비용을 줄이고, 독립 모듈 작업은 병렬 실행한다.
+      - name: Test and build boot JAR
+        run: ./gradlew test :finder-app:bootJar --no-daemon --parallel
