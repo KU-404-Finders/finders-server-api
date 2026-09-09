@@ -1,11 +1,9 @@
-# CI: PR / feature 브랜치 — 테스트·JAR 빌드 (배포 없음)
+# CI: PR — 테스트·JAR 빌드 (배포 없음)
 # main 배포는 deploy.yml 이 담당합니다.
 
 name: CI
 
 on:
-  push:
-    branches: [develop, 'feat/**']
   pull_request:
     branches: [main, develop]
 
