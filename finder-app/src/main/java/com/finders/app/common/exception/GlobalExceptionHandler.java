@@ -20,6 +20,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.HashMap;
@@ -66,6 +67,17 @@ public class GlobalExceptionHandler {
         logClientError(ex, HttpStatus.BAD_REQUEST.value());
         return ResponseEntity.badRequest()
                 .body(ApiResponse.<Void>fail(ex.getMessage()));
+    }
+
+    /**
+     * 경로·쿼리 파라미터 타입 오류 (예: 숫자 ID 대신 문자열 입력).
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        logClientError(ex, HttpStatus.BAD_REQUEST.value());
+        return ResponseEntity.badRequest()
+                .body(ApiResponse.fail("요청 파라미터 형식이 올바르지 않습니다.",
+                        Map.of(ex.getName(), "올바른 형식의 값을 입력해 주세요.")));
     }
 
     /**
