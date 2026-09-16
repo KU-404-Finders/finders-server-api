@@ -1,15 +1,9 @@
-.git
-.github
-.gradle
-**/build
-postgres_data
-uploads
-.env
-.env.*
-*.pem
-.idea
-.vscode
-*.iml
-HELP.md
-README.md
-docker-compose.yaml
+# 모든 파일 제외
+**
+
+# Dockerfile과 실행 JAR에 도달하는 경로만 허용
+!Dockerfile
+!finder-app/
+!finder-app/build/
+!finder-app/build/libs/
+!finder-app/build/libs/*-SNAPSHOT.jar

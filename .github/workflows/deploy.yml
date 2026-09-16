@@ -36,8 +36,8 @@ jobs:
           java-version: '21'
           cache: gradle
 
-      - name: Test application
-        run: ./gradlew test --no-daemon
+      - name: Test and build boot Jar
+        run: ./gradlew test :finder-app:bootJar --no-daemon --parallel
 
       - name: Login to GHCR
         uses: docker/login-action@v3
@@ -59,9 +59,9 @@ jobs:
           tags: |
             ${{ env.IMAGE }}:${{ github.sha }}
             ${{ env.IMAGE }}:latest
-          # Dockerfile의 Gradle 의존성·빌드 레이어를 GitHub Actions cache에 보관한다.
+          # 실행 이미지의 레이어를 캐시한다. Gradle 빌드는 위 단계에서 수행한다.
           cache-from: type=gha,scope=finders-server-api
-          cache-to: type=gha,mode=max,scope=finders-server-api
+          cache-to: type=gha,mode=min,scope=finders-server-api
 
   # ---------------------------------------------------------
   # Job 2: Home Server self-hosted runner
