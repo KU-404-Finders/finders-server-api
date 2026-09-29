@@ -50,6 +50,7 @@ public class SecurityConfig {
                         // 다른 Actuator endpoint는 아래 anyRequest 규칙에 따라 인증이 필요하다.
                         .requestMatchers("/actuator/health").permitAll()
                         .requestMatchers("/error").permitAll()
+                        .requestMatchers("/ws/chat").permitAll() // JWT checked in STOMP CONNECT
                         .requestMatchers("/uploads/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/found-items/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/lost-items/**").permitAll()
