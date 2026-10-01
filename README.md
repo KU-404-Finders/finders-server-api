@@ -48,6 +48,11 @@ set -a && source .env && set +a   # macOS/Linux. IntelliJ는 Run Configuration�
 
 ## 주요 API 경로 (요약)
 
+### 실시간 채팅 (WebSocket + STOMP)
+
+회원 간 1:1 채팅, 대화 이력 저장, JWT 인증 및 방 참여자 권한 검사를 지원합니다.
+REST 방 관리 API와 `/ws/chat` 연결 예시는 [채팅 연동 안내](docs/chat-stomp.md)를 참고하세요.
+
 인증 없이 호출 가능한 경로는 `SecurityConfig` 기준입니다. 그 외는 **Access Token** (`Authorization: Bearer ...`) 이 필요합니다.
 
 | 메서드 | 경로 | 인증 |
