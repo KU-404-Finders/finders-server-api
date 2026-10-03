@@ -52,6 +52,14 @@ public class ChatService {
         return userId;
     }
 
+    public void requireVisibleMember(Long roomId, String email) {
+        Long userId = requireUser(email).getId();
+        ChatRoom room = memberRoom(roomId, userId, false);
+        boolean hidden = room.getCreatorId().equals(userId)
+                ? room.getCreatorHiddenAt() != null : room.getRecipientHiddenAt() != null;
+        if (hidden) throw new AccessDeniedException("나간 채팅방입니다. 재입장 후 구독하세요.");
+    }
+
     private ChatRoom memberRoom(Long roomId, Long userId, boolean lock) {
         ChatRoom room = (lock ? rooms.findByIdForUpdate(roomId) : rooms.findById(roomId))
                 .orElseThrow(() -> new AccessDeniedException("채팅방에 접근할 수 없습니다."));
@@ -102,6 +110,7 @@ public class ChatService {
     public void leave(Long roomId, String email) {
         Long userId = requireUser(email).getId();
         memberRoom(roomId, userId, true).hideFor(userId);
+        events.publishEvent(new ChatSubscriptionRevoked(email, roomId));
         events.publishEvent(new ChatRoomListChanged(roomId, List.of(email)));
     }
 

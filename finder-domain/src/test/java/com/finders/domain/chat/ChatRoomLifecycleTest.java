@@ -65,11 +65,15 @@ class ChatRoomLifecycleTest {
         chats.markRead(id, "a", old.id());
         chats.leave(id, "a");
         chats.leave(id, "a");
+        assertThatThrownBy(() -> chats.requireVisibleMember(id, "a"))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        chats.requireVisibleMember(id, "b");
         assertThat(chats.list("a", 0)).isEmpty();
         assertThat(chats.list("b", 0)).hasSize(1);
         assertThat(chats.history(id, "a", null, 50)).hasSize(1);
         chats.leave(id, "b");
         assertThat(chats.create("a", b).id()).isEqualTo(id);
+        chats.requireVisibleMember(id, "a");
         assertThat(chats.list("a", 0)).hasSize(1);
         assertThat(chats.list("b", 0)).isEmpty();
         chats.leave(id, "a");
