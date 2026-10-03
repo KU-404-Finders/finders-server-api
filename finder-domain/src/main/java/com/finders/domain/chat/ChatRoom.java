@@ -18,6 +18,12 @@ public class ChatRoom {
     @Column(nullable = false)
     private Instant createdAt;
 
+    // Nullable so existing rooms can be migrated without inventing read receipts.
+    @Column(name = "creator_last_read_message_id")
+    private Long creatorLastReadMessageId;
+    @Column(name = "recipient_last_read_message_id")
+    private Long recipientLastReadMessageId;
+
     public ChatRoom(Long creatorId, Long recipientId) {
         this.creatorId = creatorId;
         this.recipientId = recipientId;
@@ -26,5 +32,25 @@ public class ChatRoom {
 
     public boolean contains(Long userId) {
         return creatorId.equals(userId) || recipientId.equals(userId);
+    }
+
+    public Long lastReadBy(Long userId) {
+        if (creatorId.equals(userId)) return creatorLastReadMessageId;
+        if (recipientId.equals(userId)) return recipientLastReadMessageId;
+        throw new IllegalArgumentException("채팅방 참여자가 아닙니다.");
+    }
+
+    public Long advanceRead(Long userId, Long messageId) {
+        Long current = lastReadBy(userId);
+        Long next = current == null ? messageId : Math.max(current, messageId);
+        if (creatorId.equals(userId)) creatorLastReadMessageId = next;
+        else recipientLastReadMessageId = next;
+        return next;
+    }
+
+    public int unreadCount(ChatMessage message) {
+        Long otherId = creatorId.equals(message.getSenderId()) ? recipientId : creatorId;
+        Long lastRead = lastReadBy(otherId);
+        return lastRead != null && message.getId() <= lastRead ? 0 : 1;
     }
 }

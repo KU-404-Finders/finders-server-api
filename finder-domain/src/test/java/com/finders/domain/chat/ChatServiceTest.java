@@ -5,6 +5,8 @@ import com.finders.domain.user.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
 import java.util.Optional;
+import java.util.List;
+import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -18,7 +20,10 @@ class ChatServiceTest {
         User user = mock(User.class);
         when(user.getId()).thenReturn(id);
         when(users.findByEmail("alice")).thenReturn(Optional.of(user));
-        when(rooms.findById(1L)).thenReturn(Optional.of(new ChatRoom(10L, 20L)));
+        ChatRoom room = new ChatRoom(10L, 20L);
+        ReflectionTestUtils.setField(room, "id", 1L);
+        when(rooms.findById(1L)).thenReturn(Optional.of(room));
+        when(rooms.findByIdForUpdate(1L)).thenReturn(Optional.of(room));
     }
 
     @Test void nonMemberCannotReadOrSend() {
@@ -54,5 +59,57 @@ class ChatServiceTest {
         user(10);
         assertThatThrownBy(() -> service.create("alice", 10L)).isInstanceOf(IllegalArgumentException.class);
         verify(rooms, never()).save(any());
+    }
+
+    private ChatMessage message(long id, long senderId) {
+        var message = new ChatMessage(1L, senderId, "hello");
+        ReflectionTestUtils.setField(message, "id", id);
+        return message;
+    }
+
+    @Test void readCursorClearsOnlyOtherPersonsMessagesUpToCursor() {
+        user(20);
+        when(messages.existsByIdAndRoomId(100L, 1L)).thenReturn(true);
+        when(messages.findByRoomIdAndIdLessThanOrderByIdDesc(eq(1L), anyLong(), any()))
+                .thenReturn(List.of(message(101, 10), message(100, 10), message(99, 20)));
+        assertThat(service.markRead(1L, "alice", 100L))
+                .isEqualTo(new ChatService.ReadReceipt(1L, 20L, 100L));
+        assertThat(service.history(1L, "alice", null, 50))
+                .extracting(ChatService.MessageView::unreadCount).containsExactly(1, 0, 1);
+        assertThat(service.readState(1L, "alice").recipientLastReadMessageId()).isEqualTo(100L);
+        assertThat(service.readState(1L, "alice").creatorLastReadMessageId()).isNull();
+    }
+
+    @Test void duplicateOrDelayedReadDoesNotRegressCursor() {
+        user(10);
+        when(messages.existsByIdAndRoomId(anyLong(), eq(1L))).thenReturn(true);
+        service.markRead(1L, "alice", 100L);
+        assertThat(service.markRead(1L, "alice", 90L).lastReadMessageId()).isEqualTo(100L);
+        assertThat(service.markRead(1L, "alice", 100L).lastReadMessageId()).isEqualTo(100L);
+    }
+
+    @Test void rejectsMissingForeignAndFutureMessageIds() {
+        user(10);
+        for (Long id : new Long[]{null, 0L, -1L, 500L}) {
+            assertThatThrownBy(() -> service.markRead(1L, "alice", id))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(service.readState(1L, "alice").creatorLastReadMessageId()).isNull();
+    }
+
+    @Test void nonMemberCannotMarkReadOrFetchReadState() {
+        user(30);
+        assertThatThrownBy(() -> service.markRead(1L, "alice", 100L)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.readState(1L, "alice")).isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(messages);
+    }
+
+    @Test void historyAndReadStateDoNotAutomaticallyMarkAsRead() {
+        user(10);
+        when(messages.findByRoomIdAndIdLessThanOrderByIdDesc(eq(1L), anyLong(), any()))
+                .thenReturn(List.of(message(10, 20)));
+        assertThat(service.history(1L, "alice", null, 50).getFirst().unreadCount()).isEqualTo(1);
+        assertThat(service.readState(1L, "alice").creatorLastReadMessageId()).isNull();
+        verify(rooms, never()).findByIdForUpdate(anyLong());
     }
 }

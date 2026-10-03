@@ -20,6 +20,7 @@ public class ChatController {
 
     public record CreateRoom(@NotNull @Positive Long recipientId) {}
     public record SendMessage(@NotBlank @Size(max = 2000) String content) {}
+    public record ReadRequest(@NotNull @Positive Long lastReadMessageId) {}
 
     @PostMapping("/api/v1/chat/rooms")
     @ResponseBody
@@ -39,6 +40,31 @@ public class ChatController {
     public ApiResponse<List<ChatService.MessageView>> history(Principal principal, @PathVariable Long roomId,
             @RequestParam(required = false) Long beforeId, @RequestParam(defaultValue = "50") int size) {
         return ApiResponse.success(chats.history(roomId, principal.getName(), beforeId, size), "대화 내역");
+    }
+
+    @GetMapping("/api/v1/chat/rooms/{roomId}/read")
+    @ResponseBody
+    public ApiResponse<ChatService.ReadStateView> readState(Principal principal, @PathVariable Long roomId) {
+        return ApiResponse.success(chats.readState(roomId, principal.getName()), "읽음 상태");
+    }
+
+    @PatchMapping("/api/v1/chat/rooms/{roomId}/read")
+    @ResponseBody
+    public ApiResponse<ChatService.ReadReceipt> markRead(Principal principal, @PathVariable Long roomId,
+                                                       @Valid @RequestBody ReadRequest request) {
+        return ApiResponse.success(publishRead(roomId, principal, request), "읽음 처리");
+    }
+
+    @MessageMapping("/chat/rooms/{roomId}/read")
+    public void read(Principal principal, @DestinationVariable Long roomId, @Valid ReadRequest request) {
+        publishRead(roomId, principal, request);
+    }
+
+    private ChatService.ReadReceipt publishRead(Long roomId, Principal principal, ReadRequest request) {
+        var receipt = chats.markRead(roomId, principal.getName(), request.lastReadMessageId());
+        // Service transaction has committed; never advertise an uncommitted read cursor.
+        broker.convertAndSend("/topic/chat/rooms/" + roomId + "/read", receipt);
+        return receipt;
     }
 
     @MessageMapping("/chat/rooms/{roomId}/messages")

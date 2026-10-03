@@ -99,4 +99,20 @@ class ChatChannelInterceptorTest {
             assertThatThrownBy(() -> interceptor.preSend(frame(accessor), null)).isInstanceOf(AccessDeniedException.class);
         }
     }
+
+    @Test void readDestinationsRequireMembershipAndRejectWildcards() {
+        Principal user = connect(jwt.createAccessToken("alice@example.com"));
+        for (var command : new StompCommand[]{StompCommand.SEND, StompCommand.SUBSCRIBE}) {
+            var accessor = StompHeaderAccessor.create(command);
+            accessor.setUser(user);
+            accessor.setDestination((command == StompCommand.SEND ? "/app" : "/topic") + "/chat/rooms/1/read");
+            interceptor.preSend(frame(accessor), null);
+            doThrow(new AccessDeniedException("forbidden")).when(chats).requireMember(2L, "alice@example.com");
+            accessor.setDestination((command == StompCommand.SEND ? "/app" : "/topic") + "/chat/rooms/2/read");
+            assertThatThrownBy(() -> interceptor.preSend(frame(accessor), null)).isInstanceOf(AccessDeniedException.class);
+            accessor.setDestination("/topic/chat/rooms/*/read");
+            assertThatThrownBy(() -> interceptor.preSend(frame(accessor), null)).isInstanceOf(AccessDeniedException.class);
+        }
+        verify(chats, times(2)).requireMember(1L, "alice@example.com");
+    }
 }
