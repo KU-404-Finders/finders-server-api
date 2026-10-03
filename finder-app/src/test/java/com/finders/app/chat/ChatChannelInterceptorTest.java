@@ -52,6 +52,18 @@ class ChatChannelInterceptorTest {
         assertThat(interceptor.validSession("session-1")).isFalse();
     }
 
+    @Test void allowsOnlyOwnRoomListQueue() {
+        Principal user = connect(jwt.createAccessToken("alice@example.com"));
+        var accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        accessor.setUser(user);
+        accessor.setDestination("/user/queue/chat-rooms");
+        interceptor.preSend(frame(accessor), null);
+        for (String destination : new String[]{"/user/bob/queue/chat-rooms", "/queue/chat-rooms", "/user/queue/*"}) {
+            accessor.setDestination(destination);
+            assertThatThrownBy(() -> interceptor.preSend(frame(accessor), null)).isInstanceOf(AccessDeniedException.class);
+        }
+    }
+
     @Test void rejectsMissingToken() {
         assertThatThrownBy(() -> interceptor.preSend(frame(StompHeaderAccessor.create(StompCommand.CONNECT)), null))
                 .isInstanceOf(AccessDeniedException.class);

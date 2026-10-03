@@ -35,6 +35,13 @@ public class ChatController {
         return ApiResponse.success(chats.list(principal.getName(), page), "채팅방 목록");
     }
 
+    @DeleteMapping("/api/v1/chat/rooms/{roomId}/membership")
+    @ResponseBody
+    public ApiResponse<Void> leave(Principal principal, @PathVariable Long roomId) {
+        chats.leave(roomId, principal.getName());
+        return ApiResponse.success(null, "내 채팅 목록에서 숨겼습니다. 새 메시지가 오면 다시 표시됩니다.");
+    }
+
     @GetMapping("/api/v1/chat/rooms/{roomId}/messages")
     @ResponseBody
     public ApiResponse<List<ChatService.MessageView>> history(Principal principal, @PathVariable Long roomId,

@@ -69,7 +69,8 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
         if (!valid(accessor.getUser())) throw new AccessDeniedException("인증이 만료되었습니다. 재접속하세요.");
         if (command == StompCommand.SEND || command == StompCommand.SUBSCRIBE) {
             String destination = accessor.getDestination();
-            if (command == StompCommand.SUBSCRIBE && "/user/queue/chat-errors".equals(destination)) return message;
+            if (command == StompCommand.SUBSCRIBE && ("/user/queue/chat-errors".equals(destination)
+                    || "/user/queue/chat-rooms".equals(destination))) return message;
             var matcher = (command == StompCommand.SEND ? SEND : SUBSCRIBE)
                     .matcher(destination == null ? "" : destination);
             if (!matcher.matches()) throw new AccessDeniedException("허용되지 않은 destination입니다.");

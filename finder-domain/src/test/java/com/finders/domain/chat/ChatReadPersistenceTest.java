@@ -62,6 +62,7 @@ class ChatReadPersistenceTest {
         when(users.findByEmail("a")).thenReturn(Optional.of(a));
         when(users.findByEmail("b")).thenReturn(Optional.of(b));
         when(users.existsById(20L)).thenReturn(true);
+        when(users.findByIdForChatCreation(10L)).thenReturn(Optional.of(a));
         roomId = chats.create("a", 20L).id();
     }
 
@@ -84,8 +85,8 @@ class ChatReadPersistenceTest {
     }
 
     @Test void rejectsMessagesFromAnotherRoomWithoutChangingCursor() {
-        var other = chats.create("a", 20L);
-        var foreign = chats.send(other.id(), "a", "other room");
+        var other = rooms.save(new ChatRoom(10L, 30L));
+        var foreign = chats.send(other.getId(), "a", "other room");
         assertThatThrownBy(() -> chats.markRead(roomId, "b", foreign.id()))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(chats.readState(roomId, "a").recipientLastReadMessageId()).isNull();

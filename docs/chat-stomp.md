@@ -199,6 +199,37 @@ location /ws/chat {
 
 ## 수동 검증
 
+### 나가기 / 재입장 / 중복 방 방지
+
+- `DELETE /api/v1/chat/rooms/{roomId}/membership` (Bearer JWT): 요청자 목록에서만 숨깁니다.
+  반복 호출해도 대화는 삭제되지 않으며 상대 목록은 유지됩니다.
+- 기존 방 생성 API에 같은 `recipientId`를 보내면 기존 방 ID를 반환하고 요청자만 재입장합니다.
+  A→B, B→A는 동일한 방입니다. 두 사용자가 동시에 생성해도 사용자 행 잠금과 DB 고유 제약으로 방 생성을 보호합니다.
+- 메시지를 보내면 양쪽 목록에 방을 다시 표시합니다. 기존 대화와 읽음 커서는 보존되므로 새 메시지는 상대에게 `unreadCount: 1`입니다.
+- 나가기는 차단/권한 박탈이 아닙니다. 참여자는 숨긴 방의 이력 조회가 가능합니다.
+
+Android에서는 STOMP CONNECT 성공 후 `/user/queue/chat-rooms`를 구독하세요.
+다음 이벤트는 DB 커밋 후 본인에게만 전달되는 목록 갱신 신호입니다(푸시 알림 아님).
+
+```json
+{"type":"ROOM_LIST_CHANGED","roomId":2}
+```
+
+이벤트를 받으면 `GET /api/v1/chat/rooms`를 다시 조회해 목록을 갱신합니다.
+이벤트 도착 순서만으로 방을 추가/삭제하지 마세요. 나가기 성공 시 방 메시지/읽음 토픽 구독을 해제하고
+읽음 전송을 중단하되 개인 목록 큐 구독은 유지합니다. 재진입 시 방 토픽을 다시 구독하고 이력/읽음 상태를 조회합니다.
+재연결 및 앱 복귀 시에도 목록을 다시 조회하세요. 오프라인 이벤트는 보관되지 않습니다.
+
+배포 시 이전 앱 프로세스를 종료한 뒤 새 버전을 실행하세요. 기본 `ddl-auto: update`에서는
+`chat_rooms`에 `creator_hidden_at`, `recipient_hidden_at`, `participant_low_id`, `participant_high_id`
+및 `uk_chat_room_pair` 고유 제약이 추가됩니다. 운영 DB는 백업 후 스키마 변경을 확인하세요.
+`ddl-auto: validate/none` 환경에서는 같은 변경을 별도 DB 마이그레이션으로 적용해야 합니다.
+기존 행의 신규 열은 NULL을 유지합니다. 이미 존재하는 중복 방은 대화 유실 방지를 위해 자동 삭제/병합하지 않습니다.
+이후 생성 요청은 해당 두 사람의 가장 오래된 방을 재사용합니다. 기존 중복 방 정리는 별도 데이터 이관이 필요합니다.
+
+검증 순서: A/B 방 생성 → B 나가기 → A 목록 유지/B 목록 제외 → A 새 메시지 → B 목록 이벤트와 방 복원 →
+B 이력에서 새 메시지 unreadCount=1 → B 읽음 전송 → A 읽음 이벤트 확인 → 양쪽 재생성 요청의 방 ID 동일 확인.
+
 자동 테스트 및 실행 JAR 빌드(JDK 21):
 ```bash
 ./gradlew :finder-app:test :finder-domain:test :finder-app:bootJar
