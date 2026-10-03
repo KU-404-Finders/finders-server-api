@@ -20,8 +20,8 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
     private final JwtProvider jwt;
     private final ChatService chats;
     private final ConcurrentHashMap<String, Principal> sessions = new ConcurrentHashMap<>();
-    private static final Pattern SEND = Pattern.compile("/app/chat/rooms/([1-9][0-9]*)/messages");
-    private static final Pattern SUBSCRIBE = Pattern.compile("/topic/chat/rooms/([1-9][0-9]*)");
+    private static final Pattern SEND = Pattern.compile("/app/chat/rooms/([1-9][0-9]*)/(?:messages|read)");
+    private static final Pattern SUBSCRIBE = Pattern.compile("/topic/chat/rooms/([1-9][0-9]*)(?:/read)?");
 
     // Never expose the token via Principal#toString or outbound headers.
     private static final class ChatPrincipal implements Principal {

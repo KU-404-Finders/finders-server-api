@@ -2,7 +2,8 @@
 
 기존 회원 간 1:1 텍스트 채팅. 방 참여자는 생성자와 recipientId 두 명으로 고정됩니다.
 동일한 두 회원 사이에도 새 방을 만들 수 있으므로 생성 응답의 id를 보관해 재사용하세요.
-그룹 채팅, 읽음 표시, 첨부파일, 방 나가기/삭제, 분실물 게시글 연결은 이번 범위에 없습니다.
+메시지별 미확인 인원 수(1 또는 0)와 참여자별 누적 읽음 위치를 지원합니다.
+그룹 채팅, 첨부파일, 방 나가기/삭제, 분실물 게시글 연결은 이번 범위에 없습니다.
 
 ## REST (Authorization: Bearer ACCESS_TOKEN 필요)
 
@@ -24,7 +25,7 @@ URL 쿼리 파라미터로 JWT를 전달하지 마세요.
 - 구독: /topic/chat/rooms/{roomId}
 - 발행: /app/chat/rooms/{roomId}/messages
 - 본문: {"content":"안녕하세요"}
-- 수신: {"id":1,"roomId":1,"senderId":1,"content":"안녕하세요","createdAt":"..."}
+- 수신: {"id":1,"roomId":1,"senderId":1,"content":"안녕하세요","createdAt":"...","unreadCount":1}
 - 메시지 처리 오류: /user/queue/chat-errors 구독 (ApiResponse 실패 응답)
 - CONNECT/구독 권한 오류는 STOMP ERROR 및 연결 종료로 처리됩니다.
 - 발신자 ID/시간은 서버에서 결정합니다. 클라이언트가 지정하지 않습니다.
@@ -64,6 +65,100 @@ client.activate();
 토큰 만료 후 송신/새 구독은 거부되고 기존 구독으로의 수신도 중단됩니다.
 유휴 상태에서는 만료 알림이 따로 오지 않으므로 프론트에서 만료 전에 갱신 후 재접속하세요.
 
+## 읽음 처리: 메시지 옆의 1 없애기
+
+### 원리와 API
+
+채팅방에 creatorLastReadMessageId / recipientLastReadMessageId를 저장합니다.
+null은 아직 읽음 요청을 보내지 않았다는 뜻입니다. 상대의 읽음 ID가 메시지 ID 이상이면
+그 메시지의 unreadCount는 0, 아니면 1입니다. 발신자 본인은 미확인 인원에 포함하지 않습니다.
+이 값은 방 목록의 미확인 메시지 개수가 아니라 **각 메시지를 아직 읽지 않은 상대 인원 수**입니다.
+
+- PATCH /api/v1/chat/rooms/{roomId}/read — {"lastReadMessageId": 42}
+  - Authorization: Bearer ACCESS_TOKEN 필수. readerId는 토큰에서 결정합니다.
+  - 성공 data: {"roomId":1,"readerId":2,"lastReadMessageId":42}
+- GET /api/v1/chat/rooms/{roomId}/read — 재접속 시 양쪽의 읽음 위치 조회
+  - data: {"roomId":1,"creatorId":1,"recipientId":2,"creatorLastReadMessageId":null,"recipientLastReadMessageId":42}
+- STOMP 발행: /app/chat/rooms/{roomId}/read — PATCH와 같은 본문
+- STOMP 구독: /topic/chat/rooms/{roomId}/read — 양쪽 참여자에게 ReadReceipt 전송
+  - 이벤트 본문: {"roomId":1,"readerId":2,"lastReadMessageId":42}
+  - REST와 STOMP 어느 방식으로 읽어도 같은 이벤트가 발생합니다. 기존 메시지 토픽과 분리됩니다.
+- GET /api/v1/chat/rooms/{roomId}/messages — 모든 메시지에 unreadCount 필드 추가
+
+중복/과거 ID 요청은 성공하지만 읽음 위치는 감소하지 않습니다(응답도 실제 저장된 최대 ID).
+0·음수·없는 ID·다른 방의 메시지 ID는 400, 방 비참여자의 REST 요청은 403입니다.
+STOMP의 권한 오류는 연결 ERROR, 유효하지 않은 본문은 /user/queue/chat-errors로 처리합니다.
+읽음 요청은 해당 ID **이하의 방 메시지를 모두 읽음**으로 봅니다. 일부만 읽은 상태에서
+화면에 보이지 않은 최신 ID를 보내면 안 됩니다. 조회·구독·전송만으로 읽음 처리하지 않습니다.
+
+### 프론트 연동 (이 저장소에는 화면 코드가 없음)
+
+1. 메시지 토픽과 읽음 토픽을 모두 구독합니다.
+2. 내역과 GET /read 상태를 조회합니다. 재접속/탭 복귀 시에도 다시 조회합니다.
+3. 방 화면이 활성화되고 메시지가 실제 표시된 후, 표시한 마지막 메시지 ID로 PATCH 또는 STOMP 읽음을 보냅니다.
+4. ReadReceipt를 받으면 해당 readerId의 읽음 위치를 Math.max로 갱신합니다.
+5. 내 메시지는 unreadCount가 1일 때만 `1`을 표시하고, 0이면 표시를 숨깁니다.
+
+읽음 이벤트가 메시지보다 먼저 도착하거나 오래된 내역 응답이 나중에 도착할 수 있습니다.
+읽음 위치를 캐시하고 새로 들어온 메시지에도 적용해야 `1`이 다시 생기지 않습니다.
+다음은 상태 처리 예시입니다(실제 UI 상태 변경/렌더링과 연결 필요):
+
+```javascript
+const cursors = new Map(); // 방마다 별도 보관
+const messagesById = new Map();
+
+function mergeCursor(readerId, messageId) {
+  cursors.set(readerId, Math.max(cursors.get(readerId) ?? 0, messageId ?? 0));
+  for (const message of messagesById.values()) {
+    if (message.senderId !== readerId && message.id <= cursors.get(readerId)) {
+      message.unreadCount = 0;
+    }
+  }
+  // 여기서 UI 상태 갱신/재렌더링
+}
+
+function mergeMessage(message) {
+  const previous = messagesById.get(message.id);
+  const readByOther = [...cursors].some(([readerId, id]) =>
+    readerId !== message.senderId && id >= message.id);
+  message.unreadCount = readByOther || previous?.unreadCount === 0 ? 0 : message.unreadCount;
+  messagesById.set(message.id, message);
+  // 내 메시지 && unreadCount === 1이면 1 표시, 그 외 숨기기
+}
+
+// onConnect 안에서 메시지 구독 외에 추가:
+client.subscribe(`/topic/chat/rooms/${roomId}/read`, frame => {
+  const receipt = JSON.parse(frame.body);
+  mergeCursor(receipt.readerId, receipt.lastReadMessageId);
+});
+// GET /read의 data를 받은 뒤 mergeCursor를 creator/recipient 각각 호출하세요.
+// 메시지 수신과 REST 내역은 모두 mergeMessage에 전달하세요.
+
+// 화면에서 실제 확인했을 때만 호출 (단순 수신 콜백에서 자동 호출하지 않기):
+function markVisibleMessagesRead(lastVisibleMessageId) {
+  if (!client.connected || document.visibilityState !== 'visible') return;
+  client.publish({
+    destination: `/app/chat/rooms/${roomId}/read`,
+    headers: {'content-type': 'application/json'},
+    body: JSON.stringify({lastReadMessageId: lastVisibleMessageId}),
+  });
+}
+```
+
+단순 브로커 이벤트에는 재전송 보장이 없습니다. 재접속 시 REST 조회로 복구하세요.
+읽음 알림을 못 받았더라도 저장된 읽음 상태가 진실의 원천입니다.
+
+### Postman 검증
+
+1. A가 메시지를 보내고 실제 메시지 ID(N)를 확인합니다. 최초 unreadCount는 1입니다.
+2. A는 /topic/chat/rooms/1/read도 별도 subscription ID로 구독합니다.
+3. B의 Bearer Token으로 PATCH http://localhost:8080/api/v1/chat/rooms/1/read 를 호출합니다.
+   JSON 본문은 {"lastReadMessageId":N}입니다(N을 실제 숫자로 변경).
+4. A·B의 읽음 토픽에 readerId=B의 ID인 이벤트가 오는지 확인합니다.
+5. GET /api/v1/chat/rooms/1/messages에서 해당 메시지 unreadCount가 0인지 확인합니다.
+6. 새 메시지는 다시 1, 이전 읽음 요청 재전송 후에도 읽음 위치가 감소하지 않는지 확인합니다.
+7. 서버 재시작 후에도 GET /read와 내역 상태가 유지되는지 확인합니다.
+
 ## 설정 / 배포
 
 CHAT_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:5173
@@ -75,6 +170,14 @@ CHAT_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:5173
 
 새 JPA 테이블 chat_rooms, chat_messages는 현재 프로젝트 ddl-auto:update 설정으로 생성됩니다.
 운영에서 validate를 쓰는 경우 별도 스키마 마이그레이션 후 배포해야 합니다.
+읽음 기능은 chat_rooms에 nullable BIGINT 컬럼 두 개를 추가합니다.
+현재 ddl-auto:update에서는 재시작 시 생성됩니다. 수동 적용 환경의 PostgreSQL SQL:
+```sql
+ALTER TABLE chat_rooms ADD COLUMN IF NOT EXISTS creator_last_read_message_id BIGINT;
+ALTER TABLE chat_rooms ADD COLUMN IF NOT EXISTS recipient_last_read_message_id BIGINT;
+```
+기존 기록은 읽음 여부를 알 수 없으므로 초기에는 미확인(1)이며, 실제 읽음 요청 이후 갱신됩니다.
+송신/읽음 갱신은 방 행 잠금으로 직렬화하여 동시 요청의 진행 상태 유실과 늦은 메시지 커밋을 방지합니다.
 방의 회원 ID는 FK가 아닌 스칼라 ID이며 회원 탈퇴 시 메시지는 보존됩니다.
 기존 소켓 구독의 탈퇴 처리/즉시 로그아웃 토큰 폐기는 별도 기능입니다.
 
@@ -101,7 +204,9 @@ location /ws/chat {
 ./gradlew :finder-app:test :finder-domain:test :finder-app:bootJar
 ```
 채팅 테스트는 JWT/방 권한과 Spring 메시징 채널을 통한 두 구독자의 JSON 수신을 검증합니다.
-테스트의 ChatService/저장소는 mock이므로 실제 PostgreSQL 저장과 외부 프록시 연결은 아래 절차로 확인하세요.
+서비스 단위/브로커 테스트는 mock을 사용하며, ChatReadPersistenceTest는 별도 H2 DB에서
+실제 JPA 저장·재조회·동시 읽음 갱신을 검증합니다. 개발 DB를 수정하지 않습니다.
+실제 PostgreSQL 및 외부 프록시 연결은 아래 절차로 확인하세요.
 
 회원 A/B/C로 로그인 → A가 B를 대상으로 방 생성 → A/B 양쪽 STOMP 구독 → A 발행 →
 두 브라우저 동일 id 수신 → 새로고침 후 REST 이력 확인.

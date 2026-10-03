@@ -23,12 +23,22 @@ public class ChatService {
             return new RoomView(room.getId(), room.getCreatorId(), room.getRecipientId(), room.getCreatedAt());
         }
     }
-    public record MessageView(Long id, Long roomId, Long senderId, String content, Instant createdAt) {
-        static MessageView of(ChatMessage message) {
+    public record MessageView(Long id, Long roomId, Long senderId, String content, Instant createdAt, int unreadCount) {
+        static MessageView of(ChatMessage message, ChatRoom room) {
             return new MessageView(message.getId(), message.getRoomId(), message.getSenderId(),
-                    message.getContent(), message.getCreatedAt());
+                    message.getContent(), message.getCreatedAt(), room.unreadCount(message));
         }
     }
+
+    public record ReadStateView(Long roomId, Long creatorId, Long recipientId,
+                                Long creatorLastReadMessageId, Long recipientLastReadMessageId) {
+        static ReadStateView of(ChatRoom room) {
+            return new ReadStateView(room.getId(), room.getCreatorId(), room.getRecipientId(),
+                    room.getCreatorLastReadMessageId(), room.getRecipientLastReadMessageId());
+        }
+    }
+
+    public record ReadReceipt(Long roomId, Long readerId, Long lastReadMessageId) {}
 
     public User requireUser(String email) {
         return users.findByEmail(email).orElseThrow(() -> new AccessDeniedException("활성 회원이 아닙니다."));
@@ -36,10 +46,31 @@ public class ChatService {
 
     public Long requireMember(Long roomId, String email) {
         Long userId = requireUser(email).getId();
-        ChatRoom room = rooms.findById(roomId)
+        memberRoom(roomId, userId, false);
+        return userId;
+    }
+
+    private ChatRoom memberRoom(Long roomId, Long userId, boolean lock) {
+        ChatRoom room = (lock ? rooms.findByIdForUpdate(roomId) : rooms.findById(roomId))
                 .orElseThrow(() -> new AccessDeniedException("채팅방에 접근할 수 없습니다."));
         if (!room.contains(userId)) throw new AccessDeniedException("채팅방에 접근할 수 없습니다.");
-        return userId;
+        return room;
+    }
+
+    public ReadStateView readState(Long roomId, String email) {
+        return ReadStateView.of(memberRoom(roomId, requireUser(email).getId(), false));
+    }
+
+    @Transactional
+    public ReadReceipt markRead(Long roomId, String email, Long lastReadMessageId) {
+        Long userId = requireUser(email).getId();
+        ChatRoom room = memberRoom(roomId, userId, true);
+        if (lastReadMessageId == null || lastReadMessageId < 1
+                || !messages.existsByIdAndRoomId(lastReadMessageId, roomId)) {
+            throw new IllegalArgumentException("이 채팅방에 존재하는 메시지 ID가 필요합니다.");
+        }
+        // Never regress on duplicate/delayed requests from another device.
+        return new ReadReceipt(roomId, userId, room.advanceRead(userId, lastReadMessageId));
     }
 
     @Transactional
@@ -59,21 +90,22 @@ public class ChatService {
     }
 
     public List<MessageView> history(Long roomId, String email, Long beforeId, int size) {
-        requireMember(roomId, email);
+        ChatRoom room = memberRoom(roomId, requireUser(email).getId(), false);
         if (size < 1 || size > 100 || (beforeId != null && beforeId < 1)) {
             throw new IllegalArgumentException("size는 1~100, beforeId는 양수여야 합니다.");
         }
         return messages.findByRoomIdAndIdLessThanOrderByIdDesc(roomId,
                 beforeId == null ? Long.MAX_VALUE : beforeId, PageRequest.of(0, size))
-                .stream().map(MessageView::of).toList();
+                .stream().map(message -> MessageView.of(message, room)).toList();
     }
 
     @Transactional
     public MessageView send(Long roomId, String email, String content) {
-        Long userId = requireMember(roomId, email);
+        Long userId = requireUser(email).getId();
+        ChatRoom room = memberRoom(roomId, userId, true);
         if (content == null || content.isBlank() || content.length() > 2000) {
             throw new IllegalArgumentException("메시지는 공백이 아닌 1~2000자여야 합니다.");
         }
-        return MessageView.of(messages.save(new ChatMessage(roomId, userId, content)));
+        return MessageView.of(messages.save(new ChatMessage(roomId, userId, content)), room);
     }
 }
