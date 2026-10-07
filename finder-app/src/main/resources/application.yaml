@@ -2,6 +2,11 @@ chat:
   allowed-origins: ${CHAT_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
 
 spring:
+  flyway:
+    # Adding Flyway to the classpath must not migrate the existing prod/default DB.
+    # Only FeatureSchemaBootstrap performs the separately approved feature migration.
+    enabled: false
+
   servlet:
     multipart:
       # API·Android 검증과 동일하게 10MB (기본값 1MB면 갤러리 사진 업로드 시 500 발생)

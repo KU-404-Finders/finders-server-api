@@ -1,4 +1,6 @@
 dependencies {
+    runtimeOnly 'com.twelvemonkeys.imageio:imageio-webp:3.13.1'
+    implementation 'net.java.dev.jna:jna:5.17.0'
     implementation project(':finder-common')
 
     // Redis: 인증번호 6자리를 짧은 시간(TTL) 동안 보관하는 휘발성 메모리로 사용합니다.
@@ -18,3 +20,11 @@ dependencies {
 
 bootJar { enabled = false }
 jar { enabled = true }
+// Opt-in local image regressions must execute when their fixture is requested.
+tasks.named('test') {
+    def referenceWebp = providers.environmentVariable('FINDERS_REFERENCE_WEBP_FILE').map { !it.isBlank() }.orElse(false)
+    def referenceJpegs = providers.environmentVariable('FINDERS_REFERENCE_IMAGE_DIR').map { !it.isBlank() }.orElse(false)
+    inputs.property('referenceWebpFixture', referenceWebp)
+    inputs.property('referenceJpegFixtures', referenceJpegs)
+    outputs.upToDateWhen { !referenceWebp.get() && !referenceJpegs.get() }
+}

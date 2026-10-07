@@ -1,4 +1,5 @@
 dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
     api project(':finder-common')
     api project(':finder-external')
     implementation 'org.springframework.boot:spring-boot-starter-security'
@@ -12,6 +13,9 @@ bootJar { enabled = false }
 jar { enabled = true }
 
 tasks.named('test') {
+    def featureDatabase = providers.environmentVariable('FEATURE_TEST_JDBC_URL').map { !it.isBlank() }.orElse(false)
+    inputs.property('featureDatabaseTests', featureDatabase)
+    outputs.upToDateWhen { !featureDatabase.get() }
     testLogging {
         showStandardStreams = true
     }

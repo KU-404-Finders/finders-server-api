@@ -1,0 +1,737 @@
+{
+  "version": "konkuk-campus-v1",
+  "source": {
+    "path": "finder-domain/src/main/resources/campus/konkuk_buildings_full_coordinates.json",
+    "sha256": "383627f025dd37c5722b3aeb056c1a7fe7b931123a191d69c536f776463ccd79",
+    "note": "coordinate contains the full Polygon coordinate rings from the source data, not centroid coordinates. Missing building:levels defaults to 1; missing building:levels:underground defaults to 0.",
+    "floor_policy": "Recorded levels are advisory. Defaults or absent floors never justify rejecting a place or overwriting map metadata."
+  },
+  "alias_corpus": {
+    "sha256": "412e27d2c149490abb0c24421be135c8c154b428b35f0156dca50c3d12ea0fed",
+    "count": 80,
+    "indexes": "one-based post position, title + content; no matching benchmark consulted"
+  },
+  "buildings": [
+    {
+      "id": 1,
+      "name": "행정관",
+      "recorded_above_ground_floors": 1,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "possibly_defaulted"
+    },
+    {
+      "id": 2,
+      "name": "경영관",
+      "recorded_above_ground_floors": 5,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 3,
+      "name": "상허연구관",
+      "recorded_above_ground_floors": 7,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 4,
+      "name": "교육과학관",
+      "recorded_above_ground_floors": 1,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "possibly_defaulted"
+    },
+    {
+      "id": 5,
+      "name": "예술문화관",
+      "recorded_above_ground_floors": 9,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 6,
+      "name": "언어교육원",
+      "recorded_above_ground_floors": 3,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 7,
+      "name": "박물관",
+      "recorded_above_ground_floors": 2,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 8,
+      "name": "법학관",
+      "recorded_above_ground_floors": 5,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 9,
+      "name": "상허기념도서관",
+      "recorded_above_ground_floors": 6,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 10,
+      "name": "생명과학관",
+      "recorded_above_ground_floors": 5,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 11,
+      "name": "동물생명과학관",
+      "recorded_above_ground_floors": 7,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 12,
+      "name": "입학정보관",
+      "recorded_above_ground_floors": 3,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 13,
+      "name": "산학협동관",
+      "recorded_above_ground_floors": 8,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 14,
+      "name": "수의학관",
+      "recorded_above_ground_floors": 5,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 15,
+      "name": "새천년관",
+      "recorded_above_ground_floors": 15,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 16,
+      "name": "건축관",
+      "recorded_above_ground_floors": 7,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 17,
+      "name": "해봉부동산학관",
+      "recorded_above_ground_floors": 7,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 18,
+      "name": "인문학관",
+      "recorded_above_ground_floors": 6,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 19,
+      "name": "학생회관",
+      "recorded_above_ground_floors": 5,
+      "recorded_basement_floors": 1,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 20,
+      "name": "공학관",
+      "recorded_above_ground_floors": 7,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 21,
+      "name": "신공학관",
+      "recorded_above_ground_floors": 13,
+      "recorded_basement_floors": 2,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 22,
+      "name": "과학관",
+      "recorded_above_ground_floors": 7,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 23,
+      "name": "창의관",
+      "recorded_above_ground_floors": 4,
+      "recorded_basement_floors": 1,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 24,
+      "name": "KU기술혁신관",
+      "recorded_above_ground_floors": 7,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 25,
+      "name": "프론티어홀",
+      "recorded_above_ground_floors": 10,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 26,
+      "name": "레이크홀",
+      "recorded_above_ground_floors": 16,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 27,
+      "name": "비전홀",
+      "recorded_above_ground_floors": 11,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 28,
+      "name": "드림홀",
+      "recorded_above_ground_floors": 13,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 29,
+      "name": "글로벌홀",
+      "recorded_above_ground_floors": 5,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 30,
+      "name": "제2학생회관",
+      "recorded_above_ground_floors": 1,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "possibly_defaulted"
+    },
+    {
+      "id": 31,
+      "name": "교육연수원",
+      "recorded_above_ground_floors": 4,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 32,
+      "name": "중장비실험동",
+      "recorded_above_ground_floors": 4,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "recorded_not_independently_verified"
+    },
+    {
+      "id": 33,
+      "name": "일감호",
+      "recorded_above_ground_floors": 1,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "possibly_defaulted"
+    },
+    {
+      "id": 34,
+      "name": "황소상",
+      "recorded_above_ground_floors": 1,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "possibly_defaulted"
+    },
+    {
+      "id": 35,
+      "name": "새천년관대공연장",
+      "recorded_above_ground_floors": 1,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "possibly_defaulted"
+    },
+    {
+      "id": 36,
+      "name": "대운동장",
+      "recorded_above_ground_floors": 1,
+      "recorded_basement_floors": 0,
+      "floor_reference_quality": "possibly_defaulted"
+    }
+  ],
+  "aliases": [
+    {
+      "alias": "신공",
+      "canonical_building": "신공학관",
+      "candidate_buildings": [
+        "신공학관"
+      ],
+      "status": "user_confirmed",
+      "evidence_post_indexes": [
+        44,
+        67
+      ],
+      "provenance": [
+        "user_request:2026-10-07"
+      ],
+      "needs_review": false
+    },
+    {
+      "alias": "종합강의동",
+      "canonical_building": "법학관",
+      "candidate_buildings": [
+        "법학관"
+      ],
+      "status": "user_confirmed",
+      "evidence_post_indexes": [
+        46,
+        72
+      ],
+      "provenance": [
+        "user_request:2026-10-07"
+      ],
+      "needs_review": false
+    },
+    {
+      "alias": "종강",
+      "canonical_building": "법학관",
+      "candidate_buildings": [
+        "법학관"
+      ],
+      "status": "user_confirmed",
+      "evidence_post_indexes": [
+        9,
+        17,
+        27
+      ],
+      "provenance": [
+        "user_request:2026-10-07"
+      ],
+      "needs_review": false
+    },
+    {
+      "alias": "공대",
+      "canonical_building": "공학관",
+      "candidate_buildings": [
+        "공학관"
+      ],
+      "status": "observed_alias",
+      "evidence_post_indexes": [
+        14,
+        31,
+        32,
+        38,
+        50,
+        64
+      ],
+      "provenance": [
+        "attached_campus_posts:2026-10-07"
+      ],
+      "needs_review": false
+    },
+    {
+      "alias": "공과대",
+      "canonical_building": "공학관",
+      "candidate_buildings": [
+        "공학관"
+      ],
+      "status": "observed_alias",
+      "evidence_post_indexes": [
+        32
+      ],
+      "provenance": [
+        "attached_campus_posts:2026-10-07"
+      ],
+      "needs_review": false
+    },
+    {
+      "alias": "산학관",
+      "canonical_building": "산학협동관",
+      "candidate_buildings": [
+        "산학협동관"
+      ],
+      "status": "observed_alias",
+      "evidence_post_indexes": [
+        24
+      ],
+      "provenance": [
+        "attached_campus_posts:2026-10-07"
+      ],
+      "needs_review": false
+    },
+    {
+      "alias": "산학",
+      "canonical_building": "산학협동관",
+      "candidate_buildings": [
+        "산학협동관"
+      ],
+      "status": "observed_alias",
+      "evidence_post_indexes": [
+        15,
+        24,
+        30,
+        48,
+        63,
+        71
+      ],
+      "provenance": [
+        "attached_campus_posts:2026-10-07"
+      ],
+      "needs_review": false
+    },
+    {
+      "alias": "동생관",
+      "canonical_building": null,
+      "candidate_buildings": [
+        "동물생명과학관"
+      ],
+      "status": "candidate_alias",
+      "evidence_post_indexes": [
+        9,
+        21
+      ],
+      "provenance": [
+        "attached_campus_posts:2026-10-07"
+      ],
+      "needs_review": true
+    },
+    {
+      "alias": "동생대",
+      "canonical_building": null,
+      "candidate_buildings": [
+        "동물생명과학관"
+      ],
+      "status": "candidate_alias",
+      "evidence_post_indexes": [
+        23,
+        77
+      ],
+      "provenance": [
+        "attached_campus_posts:2026-10-07"
+      ],
+      "needs_review": true
+    },
+    {
+      "alias": "수의대",
+      "canonical_building": null,
+      "candidate_buildings": [
+        "수의학관"
+      ],
+      "status": "candidate_alias",
+      "evidence_post_indexes": [
+        23
+      ],
+      "provenance": [
+        "attached_campus_posts:2026-10-07"
+      ],
+      "needs_review": true
+    },
+    {
+      "alias": "예디대",
+      "canonical_building": null,
+      "candidate_buildings": [
+        "예술문화관"
+      ],
+      "status": "candidate_alias",
+      "evidence_post_indexes": [
+        3,
+        10
+      ],
+      "provenance": [
+        "attached_campus_posts:2026-10-07"
+      ],
+      "needs_review": true
+    },
+    {
+      "alias": "부동산학관",
+      "canonical_building": "해봉부동산학관",
+      "candidate_buildings": [
+        "해봉부동산학관"
+      ],
+      "status": "observed_alias",
+      "evidence_post_indexes": [
+        5
+      ],
+      "provenance": [
+        "attached_campus_posts:2026-10-07"
+      ],
+      "needs_review": false
+    },
+    {
+      "alias": "상허도서관",
+      "canonical_building": "상허기념도서관",
+      "candidate_buildings": [
+        "상허기념도서관"
+      ],
+      "status": "observed_alias",
+      "evidence_post_indexes": [
+        9
+      ],
+      "provenance": [
+        "attached_campus_posts:2026-10-07"
+      ],
+      "needs_review": false
+    },
+    {
+      "alias": "상허관",
+      "canonical_building": "상허연구관",
+      "candidate_buildings": [
+        "상허연구관"
+      ],
+      "status": "observed_alias",
+      "evidence_post_indexes": [
+        56
+      ],
+      "provenance": [
+        "attached_campus_posts:2026-10-07"
+      ],
+      "needs_review": false
+    },
+    {
+      "alias": "상허",
+      "canonical_building": null,
+      "candidate_buildings": [
+        "상허연구관",
+        "상허기념도서관"
+      ],
+      "status": "ambiguous",
+      "evidence_post_indexes": [
+        27
+      ],
+      "provenance": [
+        "attached_campus_posts:2026-10-07"
+      ],
+      "needs_review": true
+    },
+    {
+      "alias": "상허기념관",
+      "canonical_building": null,
+      "candidate_buildings": [
+        "상허연구관",
+        "상허기념도서관"
+      ],
+      "status": "ambiguous",
+      "evidence_post_indexes": [
+        15
+      ],
+      "provenance": [
+        "attached_campus_posts:2026-10-07"
+      ],
+      "needs_review": true
+    },
+    {
+      "alias": "도서관",
+      "canonical_building": null,
+      "candidate_buildings": [
+        "상허기념도서관"
+      ],
+      "status": "ambiguous",
+      "evidence_post_indexes": [
+        12,
+        13,
+        18,
+        34,
+        62,
+        66,
+        70,
+        75,
+        79
+      ],
+      "provenance": [
+        "attached_campus_posts:2026-10-07"
+      ],
+      "needs_review": true
+    },
+    {
+      "alias": "기숙사",
+      "canonical_building": null,
+      "candidate_buildings": [
+        "프론티어홀",
+        "레이크홀",
+        "비전홀",
+        "드림홀",
+        "글로벌홀"
+      ],
+      "status": "ambiguous",
+      "evidence_post_indexes": [
+        10,
+        15,
+        17,
+        25,
+        45,
+        49,
+        51,
+        55,
+        65,
+        71,
+        73,
+        76
+      ],
+      "provenance": [
+        "attached_campus_posts:2026-10-07"
+      ],
+      "needs_review": true
+    },
+    {
+      "alias": "쿨하우스",
+      "canonical_building": null,
+      "candidate_buildings": [
+        "프론티어홀",
+        "레이크홀",
+        "비전홀",
+        "드림홀",
+        "글로벌홀"
+      ],
+      "status": "ambiguous",
+      "evidence_post_indexes": [
+        16,
+        17,
+        25,
+        64,
+        73
+      ],
+      "provenance": [
+        "attached_campus_posts:2026-10-07"
+      ],
+      "needs_review": true
+    },
+    {
+      "alias": "제1학생회관",
+      "canonical_building": "학생회관",
+      "candidate_buildings": [
+        "학생회관"
+      ],
+      "status": "observed_alias",
+      "evidence_post_indexes": [
+        46
+      ],
+      "provenance": [
+        "attached_campus_posts:2026-10-07"
+      ],
+      "needs_review": false
+    },
+    {
+      "alias": "학관",
+      "canonical_building": null,
+      "candidate_buildings": [
+        "학생회관",
+        "제2학생회관"
+      ],
+      "status": "ambiguous",
+      "evidence_post_indexes": [
+        80
+      ],
+      "provenance": [
+        "attached_campus_posts:2026-10-07"
+      ],
+      "needs_review": true
+    },
+    {
+      "alias": "문과대",
+      "canonical_building": null,
+      "candidate_buildings": [
+        "인문학관"
+      ],
+      "status": "candidate_alias",
+      "evidence_post_indexes": [
+        15,
+        55
+      ],
+      "provenance": [
+        "attached_campus_posts:2026-10-07"
+      ],
+      "needs_review": true
+    },
+    {
+      "alias": "사범대",
+      "canonical_building": null,
+      "candidate_buildings": [
+        "교육과학관"
+      ],
+      "status": "candidate_alias",
+      "evidence_post_indexes": [
+        27
+      ],
+      "provenance": [
+        "attached_campus_posts:2026-10-07"
+      ],
+      "needs_review": true
+    },
+    {
+      "alias": "법전원",
+      "canonical_building": null,
+      "candidate_buildings": [
+        "법학관"
+      ],
+      "status": "candidate_alias",
+      "evidence_post_indexes": [
+        7
+      ],
+      "provenance": [
+        "attached_campus_posts:2026-10-07"
+      ],
+      "needs_review": true
+    },
+    {
+      "alias": "새관",
+      "canonical_building": null,
+      "candidate_buildings": [
+        "새천년관",
+        "신공학관"
+      ],
+      "status": "ambiguous",
+      "evidence_post_indexes": [
+        47
+      ],
+      "provenance": [
+        "attached_campus_posts:2026-10-07"
+      ],
+      "needs_review": true
+    },
+    {
+      "alias": "생명과학부속동",
+      "canonical_building": null,
+      "candidate_buildings": [],
+      "status": "unmapped",
+      "evidence_post_indexes": [
+        53
+      ],
+      "provenance": [
+        "attached_campus_posts:2026-10-07"
+      ],
+      "needs_review": true
+    }
+  ],
+  "room_rules": {
+    "engineering_wings": [
+      "A",
+      "B",
+      "C"
+    ],
+    "engineering_A": {
+      "rule": "A room starts with a building prefix 1; remove only that leading 1, then final two digits are room ordinal. A1510 => floor5, original room1510. Unsupported patterns keep floor null.",
+      "provenance": [
+        "user_request:2026-10-07"
+      ],
+      "examples": {
+        "1510": 5,
+        "1210": 2,
+        "1321": 3
+      }
+    },
+    "general": {
+      "rule": "For 3-5 digit rooms, all but final two digits denote floor; preserve complete room text. Explicit floor takes priority, conflicting implied floor is flagged.",
+      "examples": {
+        "공C352": 3,
+        "신공1210": 12,
+        "종강102": 1
+      }
+    }
+  }
+}

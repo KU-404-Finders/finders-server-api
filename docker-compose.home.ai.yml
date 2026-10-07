@@ -1,0 +1,64 @@
+# OPT-IN ONLY: compose together with docker-compose.home.yml after the rollout
+# checks in docs/ai-home-rollout.md. The current deploy.yml does NOT use this file.
+services:
+  finders-db:
+    # Operator must first validate this exact PG17 + pgvector image against a
+    # restored copy of the existing DB. Base compose retains the existing volume.
+    image: ${FINDERS_PGVECTOR_IMAGE:?Set a restore-tested PostgreSQL 17 pgvector image}
+
+  finders-ai:
+    image: ${FINDERS_AI_IMAGE:?Set the separately built immutable AI image reference}
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      MODEL_DEVICE: cpu
+      MODEL_CPU_THREADS: ${FINDERS_AI_CPU_THREADS:-4}
+      MODEL_LOCAL_FILES_ONLY: 'true'
+      HF_HUB_OFFLINE: '1'
+      TRANSFORMERS_OFFLINE: '1'
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      TEXT_MODEL_PATH: /models/gliner/models--fastino--gliner2-multi-v1/snapshots/ce747d79a8e362d3dee0b0b26d1201f7f1a8615a
+      IMAGE_MODEL_PATH: /models/dino/models--facebook--dinov2-base/snapshots/f9e44c814b77203eaa57a6bdbbd535f21ede1415
+    volumes:
+      - type: bind
+        source: ${FINDERS_AI_TEXT_CACHE_DIR:?Set the absolute existing GLiNER2 cache directory}
+        target: /models/gliner
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FINDERS_AI_IMAGE_CACHE_DIR:?Set the absolute existing DINOv2 cache directory}
+        target: /models/dino
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - ai-internal
+    labels:
+      - 'traefik.enable=false'
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      start_period: 180s
+      retries: 10
+
+  finders-server:
+    environment:
+      SPRING_PROFILES_ACTIVE: prod,features
+      FINDERS_AI_ENABLED: 'true'
+      FINDERS_AI_BASE_URL: http://finders-ai:8000
+      FINDERS_FEATURE_BATCH_SIZE: ${FINDERS_FEATURE_BATCH_SIZE:-1}
+    depends_on:
+      finders-ai:
+        # API/position matching remain available if an AI model cannot load.
+        # Readiness still must be checked separately before approving AI rollout.
+        condition: service_started
+    networks:
+      - ai-internal
+
+networks:
+  ai-internal:
+    internal: true
