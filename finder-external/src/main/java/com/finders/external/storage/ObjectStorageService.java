@@ -15,4 +15,7 @@ public interface ObjectStorageService {
      * URL이 null/blank이거나 이 스토리지가 발급한 URL이 아니면 no-op.
      */
     void deleteIfExists(String publicUrl);
+
+    /** Reads only images managed by this storage; never fetches arbitrary URLs. */
+    StoredImage readImage(String publicUrl, long maxBytes);
 }

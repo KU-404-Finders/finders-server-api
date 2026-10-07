@@ -1,98 +1,166 @@
 package com.finders.domain.match.store;
 
-import com.finders.common.enums.MatchJobPhase;
 import com.finders.external.redis.service.RedisJsonService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.util.Optional;
+import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import tools.jackson.databind.json.JsonMapper;
 
-/**
- * MatchJobStore의 Redis 구현.
- *
- * 게시글 ID마다 "매칭 작업 상태 메모장"을 Redis에 둡니다.
- * - 상태 키: finders:match:found:{id}  또는  finders:match:lost:{id}
- * - 락 키:   위 키 + ":lock"  (동시에 두 워커가 같은 ID 계산하는 것 방지)
- */
 @Component
 @RequiredArgsConstructor
 public class RedisMatchJobStore implements MatchJobStore {
 
-    /** 스냅샷/결과 보관 기간 (30일 후 자동 삭제) */
     private static final Duration JOB_TTL = Duration.ofDays(30);
     /** 워커가 죽어도 락이 영원히 남지 않게 하는 TTL */
     private static final Duration WORKER_LOCK_TTL = Duration.ofMinutes(5);
-    private static final String LOCK_VALUE = "1";
+    private final ThreadLocal<Map<String, String>> workerTokens = ThreadLocal.withInitial(HashMap::new);
 
     private final RedisJsonService redisJsonService;
+    private final JsonMapper jsonMapper;
+    private final MatchCacheVersion cacheVersion;
+
+    private static final String PREPARE_PENDING = """
+            if redis.call('EXISTS', KEYS[2]) == 1 then
+                redis.call('SET', KEYS[3], '1', 'PX', ARGV[2])
+                return 0
+            end
+            redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
+            return 1
+            """;
+    private static final String START_RUNNING = """
+            if redis.call('GET', KEYS[2]) ~= ARGV[3] then return 0 end
+            local raw = redis.call('GET', KEYS[1])
+            if not raw then return 0 end
+            local phase = cjson.decode(raw).phase
+            if phase ~= 'PENDING' and phase ~= 'FAILED' then return 0 end
+            redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
+            return 1
+            """;
+    private static final String FINISH_RUNNING = """
+            if redis.call('GET', KEYS[3]) ~= ARGV[4] then return 0 end
+            local raw = redis.call('GET', KEYS[1])
+            if not raw or cjson.decode(raw).phase ~= 'RUNNING' then return 0 end
+            local result = ARGV[1]
+            if redis.call('EXISTS', KEYS[2]) == 1 then result = ARGV[3] end
+            redis.call('SET', KEYS[1], result, 'PX', ARGV[2])
+            return 1
+            """;
+    private static final String RELEASE_AND_REFRESH = """
+            local owner = redis.call('GET', KEYS[2])
+            if owner and owner ~= ARGV[3] then return 0 end
+            if owner then redis.call('DEL', KEYS[2]) end
+            if redis.call('DEL', KEYS[3]) == 0 then return 0 end
+            redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
+            return 1
+            """;
+    private static final String RELEASE_LOCK = """
+            if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+            redis.call('DEL', KEYS[1])
+            return 1
+            """;
+    private static final String DELETE_JOB = """
+            redis.call('DEL', KEYS[1], KEYS[2])
+            return 1
+            """;
 
     @Override
     public Optional<MatchJobSnapshot> find(MatchJobItemType type, Long itemId) {
         return redisJsonService.getJson(stateKey(type, itemId), MatchJobSnapshot.class);
     }
 
-    /**
-     * 스케줄 시점: "이 ID 매칭 작업 예약됨"을 Redis에 PENDING으로 기록.
-     * 이미 RUNNING이면 false → 중복 submit 방지.
-     */
     @Override
     public boolean preparePending(MatchJobItemType type, Long itemId) {
-        Optional<MatchJobSnapshot> existing = find(type, itemId);
-        if (existing.isPresent() && existing.get().getPhase() == MatchJobPhase.RUNNING) {
-            return false;
-        }
-        redisJsonService.setJson(stateKey(type, itemId), MatchJobSnapshot.pending(), JOB_TTL);
-        return true;
+        return redisJsonService.executeAtomic(PREPARE_PENDING,
+                List.of(stateKey(type, itemId), lockKey(type, itemId), refreshKey(type, itemId)),
+                jsonMapper.writeValueAsString(MatchJobSnapshot.pending()), ttlMillis()) == 1;
     }
 
-    /**
-     * 워커가 계산 직전: PENDING(또는 FAILED 재시도) → RUNNING.
-     * 이미 COMPLETED/RUNNING이면 false (다른 스레드가 처리 중이거나 이미 끝남).
-     */
     @Override
     public boolean tryStartRunning(MatchJobItemType type, Long itemId) {
-        Optional<MatchJobSnapshot> existing = find(type, itemId);
-        if (existing.isEmpty()) {
-            return false;
-        }
-        MatchJobPhase phase = existing.get().getPhase();
-        if (phase != MatchJobPhase.PENDING && phase != MatchJobPhase.FAILED) {
-            return false;
-        }
-        redisJsonService.setJson(stateKey(type, itemId), MatchJobSnapshot.running(), JOB_TTL);
-        return true;
+        return redisJsonService.executeAtomic(START_RUNNING, List.of(stateKey(type, itemId), lockKey(type, itemId)),
+                jsonMapper.writeValueAsString(MatchJobSnapshot.running()), ttlMillis(), workerToken(type, itemId)) == 1;
     }
 
     @Override
     public void saveCompleted(MatchJobItemType type, Long itemId, String matchesJson) {
-        redisJsonService.setJson(stateKey(type, itemId), MatchJobSnapshot.completed(matchesJson), JOB_TTL);
+        finishRunning(type, itemId, MatchJobSnapshot.completed(matchesJson));
     }
 
     @Override
     public void saveFailed(MatchJobItemType type, Long itemId, String errorMessage) {
-        redisJsonService.setJson(stateKey(type, itemId), MatchJobSnapshot.failed(errorMessage), JOB_TTL);
+        finishRunning(type, itemId, MatchJobSnapshot.failed(errorMessage));
     }
 
-    /** SETNX 락: 이 스레드만 runFoundItemMatch/runLostItemMatch 본문 실행 */
     @Override
     public boolean tryAcquireWorkerLock(MatchJobItemType type, Long itemId) {
-        return redisJsonService.setIfAbsent(lockKey(type, itemId), LOCK_VALUE, WORKER_LOCK_TTL);
+        String token = UUID.randomUUID().toString();
+        boolean acquired = redisJsonService.setIfAbsent(lockKey(type, itemId), token, WORKER_LOCK_TTL);
+        if (acquired) {
+            workerTokens.get().put(lockKey(type, itemId), token);
+        }
+        return acquired;
     }
 
     @Override
     public void releaseWorkerLock(MatchJobItemType type, Long itemId) {
-        redisJsonService.delete(lockKey(type, itemId));
+        try {
+            redisJsonService.executeAtomic(RELEASE_LOCK, List.of(lockKey(type, itemId)), workerToken(type, itemId));
+        } finally {
+            forgetWorkerToken(type, itemId);
+        }
     }
 
     @Override
     public void delete(MatchJobItemType type, Long itemId) {
-        redisJsonService.delete(stateKey(type, itemId));
-        redisJsonService.delete(lockKey(type, itemId));
+        // Keep an active worker's lock: its guarded completion must not overwrite a newer job.
+        redisJsonService.executeAtomic(DELETE_JOB,
+                List.of(stateKey(type, itemId), refreshKey(type, itemId)));
+    }
+
+    @Override
+    public boolean releaseWorkerLockAndPrepareRefresh(MatchJobItemType type, Long itemId) {
+        try {
+            return redisJsonService.executeAtomic(RELEASE_AND_REFRESH,
+                    List.of(stateKey(type, itemId), lockKey(type, itemId), refreshKey(type, itemId)),
+                    jsonMapper.writeValueAsString(MatchJobSnapshot.pending()), ttlMillis(), workerToken(type, itemId)) == 1;
+        } finally {
+            forgetWorkerToken(type, itemId);
+        }
+    }
+
+    private void finishRunning(MatchJobItemType type, Long itemId, MatchJobSnapshot result) {
+        redisJsonService.executeAtomic(FINISH_RUNNING,
+                List.of(stateKey(type, itemId), refreshKey(type, itemId), lockKey(type, itemId)),
+                jsonMapper.writeValueAsString(result), ttlMillis(),
+                jsonMapper.writeValueAsString(MatchJobSnapshot.pending()), workerToken(type, itemId));
+    }
+
+    private String workerToken(MatchJobItemType type, Long itemId) {
+        return workerTokens.get().getOrDefault(lockKey(type, itemId), "");
+    }
+
+    private void forgetWorkerToken(MatchJobItemType type, Long itemId) {
+        Map<String, String> tokens = workerTokens.get();
+        tokens.remove(lockKey(type, itemId));
+        if (tokens.isEmpty()) workerTokens.remove();
+    }
+
+    private String refreshKey(MatchJobItemType type, Long itemId) {
+        return stateKey(type, itemId) + ":refresh";
+    }
+
+    private String ttlMillis() {
+        return Long.toString(JOB_TTL.toMillis());
     }
 
     private String stateKey(MatchJobItemType type, Long itemId) {
-        return "finders:match:" + type.name().toLowerCase() + ":" + itemId;
+        return "finders:match:" + cacheVersion.namespace() + ":" + type.name().toLowerCase() + ":" + itemId;
     }
 
     private String lockKey(MatchJobItemType type, Long itemId) {

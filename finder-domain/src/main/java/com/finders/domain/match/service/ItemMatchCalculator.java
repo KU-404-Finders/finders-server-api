@@ -6,10 +6,15 @@ import com.finders.common.dto.lostitem.FoundItemMatchResponse;
 import com.finders.common.dto.lostitem.LostItemSummaryResponse;
 import com.finders.common.enums.ItemStatus;
 import com.finders.domain.campus.service.CampusLocationMatchService;
+import com.finders.domain.embedding.domain.FeatureSnapshot;
+import com.finders.domain.embedding.domain.ItemEmbedding.ItemType;
+import com.finders.domain.embedding.service.ItemFeatureQueryService;
 import com.finders.domain.founditem.domain.FoundItem;
 import com.finders.domain.founditem.repository.FoundItemRepository;
 import com.finders.domain.lostitem.domain.LostItem;
 import com.finders.domain.lostitem.repository.LostItemRepository;
+import com.finders.domain.matching.MultimodalMatchScore;
+import com.finders.domain.matching.MultimodalMatchScorer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,14 +22,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Comparator;
+import java.util.Map;
+import java.time.LocalDateTime;
 
-/**
- * "위치가 비슷한 분실물/습득물 후보"를 실제로 계산하는 클래스.
- *
- * 예전 FoundItemService 안에 있던 rankLostItems / rankFoundItems 로직을 여기로 옮김.
- * ItemMatchJobRunner(비동기 워커)만 이 클래스를 호출합니다.
- * GET /matches 요청 스레드에서는 Redis 결과만 읽고, 여기서 전체 DB 스캔 안 함.
- */
+/** 비동기 워커에서만 후보를 계산한다. 조회 요청은 Redis 결과를 읽는다. */
 @Service
 @RequiredArgsConstructor
 public class ItemMatchCalculator {
@@ -34,11 +36,9 @@ public class ItemMatchCalculator {
     private final FoundItemRepository foundItemRepository;
     private final LostItemRepository lostItemRepository;
     private final CampusLocationMatchService locationMatchService;
+    private final ItemFeatureQueryService featureQueryService;
+    private final MultimodalMatchScorer multimodalMatchScorer;
 
-    /**
-     * 습득물 ID 기준: SEARCHING 분실물 중 위치 점수 상위 N건.
-     * 결과는 Redis에 JSON으로 저장됨 (Runner가 저장).
-     */
     @Transactional(readOnly = true)
     public List<LostItemMatchResponse> calculateForFoundItem(Long foundItemId) {
         FoundItem foundItem = foundItemRepository.findByIdWithAssociatedBuildings(foundItemId)
@@ -61,23 +61,62 @@ public class ItemMatchCalculator {
 
     private List<LostItemMatchResponse> rankLostItems(FoundItem foundItem, int limit) {
         List<LostItem> candidates = lostItemRepository.findByItemStatusOrderByCreatedAtDesc(ItemStatus.SEARCHING);
-        return locationMatchService.rankLostItemsByLocationScore(foundItem, candidates, limit).stream()
-                .map(lostItem -> LostItemMatchResponse.builder()
-                        .locationScore(locationMatchService.calculateTotalLocationMatchScore(lostItem, foundItem))
-                        .lostItem(toLostItemSummary(lostItem))
+        FeatureSnapshot source = featureQueryService.loadFeatures(ItemType.FOUND, List.of(foundItem.getId()))
+                .get(foundItem.getId());
+        Map<Long, FeatureSnapshot> features = featureQueryService.loadFeatures(
+                ItemType.LOST, candidates.stream().map(LostItem::getId).toList());
+        return candidates.stream()
+                .map(candidate -> new ScoredCandidate<>(candidate, multimodalMatchScorer.score(
+                        locationMatchService.calculateTotalLocationMatchScore(candidate, foundItem),
+                        source, features.get(candidate.getId()))))
+                .filter(candidate -> candidate.score().locationScore() > 0.0)
+                .sorted(scoreOrder(candidate -> candidate.item().getCreatedAt()))
+                .limit(limit)
+                .map(candidate -> LostItemMatchResponse.builder()
+                        .locationScore(candidate.score().locationScore())
+                        .textScore(candidate.score().textScore())
+                        .imageScore(candidate.score().imageScore())
+                        .rawImageCosine(candidate.score().rawImageCosine())
+                        .totalScore(candidate.score().totalScore())
+                        .weightsCase(candidate.score().weightsCase())
+                        .lostItem(toLostItemSummary(candidate.item()))
                         .build())
                 .toList();
     }
 
     private List<FoundItemMatchResponse> rankFoundItems(LostItem lostItem, int limit) {
         List<FoundItem> candidates = foundItemRepository.findByItemStatusOrderByCreatedAtDesc(ItemStatus.SEARCHING);
-        return locationMatchService.rankFoundItemsByLocationScore(lostItem, candidates, limit).stream()
-                .map(foundItem -> FoundItemMatchResponse.builder()
-                        .locationScore(locationMatchService.calculateTotalLocationMatchScore(lostItem, foundItem))
-                        .foundItem(toFoundItemSummary(foundItem))
+        FeatureSnapshot source = featureQueryService.loadFeatures(ItemType.LOST, List.of(lostItem.getId()))
+                .get(lostItem.getId());
+        Map<Long, FeatureSnapshot> features = featureQueryService.loadFeatures(
+                ItemType.FOUND, candidates.stream().map(FoundItem::getId).toList());
+        return candidates.stream()
+                .map(candidate -> new ScoredCandidate<>(candidate, multimodalMatchScorer.score(
+                        locationMatchService.calculateTotalLocationMatchScore(lostItem, candidate),
+                        source, features.get(candidate.getId()))))
+                .filter(candidate -> candidate.score().locationScore() > 0.0)
+                .sorted(scoreOrder(candidate -> candidate.item().getCreatedAt()))
+                .limit(limit)
+                .map(candidate -> FoundItemMatchResponse.builder()
+                        .locationScore(candidate.score().locationScore())
+                        .textScore(candidate.score().textScore())
+                        .imageScore(candidate.score().imageScore())
+                        .rawImageCosine(candidate.score().rawImageCosine())
+                        .totalScore(candidate.score().totalScore())
+                        .weightsCase(candidate.score().weightsCase())
+                        .foundItem(toFoundItemSummary(candidate.item()))
                         .build())
                 .toList();
     }
+
+    private static <T> Comparator<ScoredCandidate<T>> scoreOrder(
+            java.util.function.Function<ScoredCandidate<T>, LocalDateTime> createdAt) {
+        return Comparator.<ScoredCandidate<T>>comparingDouble(candidate -> candidate.score().totalScore())
+                .reversed()
+                .thenComparing(createdAt, Comparator.nullsLast(Comparator.reverseOrder()));
+    }
+
+    private record ScoredCandidate<T>(T item, MultimodalMatchScore score) { }
 
     private LostItemSummaryResponse toLostItemSummary(LostItem lostItem) {
         return LostItemSummaryResponse.builder()

@@ -8,12 +8,13 @@ import com.finders.common.dto.match.LostItemMatchesResult;
 import com.finders.common.enums.FoundLocationType;
 import com.finders.common.enums.ItemStatus;
 import com.finders.common.enums.MatchResultStatus;
-import java.time.LocalDateTime;
 import com.finders.domain.founditem.repository.FoundItemRepository;
 import com.finders.domain.lostitem.repository.LostItemRepository;
 import com.finders.domain.match.store.MatchJobItemType;
 import com.finders.domain.match.store.MatchJobSnapshot;
 import com.finders.domain.match.store.MatchJobStore;
+import com.finders.domain.embedding.domain.ItemEmbedding;
+import com.finders.common.enums.MatchWeightsCase;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -34,7 +35,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import com.finders.domain.founditem.domain.FoundItem;
 import com.finders.domain.lostitem.domain.LostItem;
-import org.mockito.ArgumentCaptor;
 
 @ExtendWith(MockitoExtension.class)
 class ItemMatchJobServiceTest {
@@ -77,7 +77,7 @@ class ItemMatchJobServiceTest {
 
     @Test
     void getFoundItemMatchesResult_returnsCalculatingWhenPending() {
-        when(foundItemRepository.existsById(1L)).thenReturn(true);
+        activeFoundItem(1L);
         when(matchJobStore.find(MatchJobItemType.FOUND, 1L))
                 .thenReturn(Optional.of(MatchJobSnapshot.pending()));
 
@@ -90,7 +90,7 @@ class ItemMatchJobServiceTest {
     void getFoundItemMatchesResult_returnsCompletedMatches() {
         String json = jsonMapper.writeValueAsString(List.of());
 
-        when(foundItemRepository.existsById(1L)).thenReturn(true);
+        activeFoundItem(1L);
         when(matchJobStore.find(MatchJobItemType.FOUND, 1L))
                 .thenReturn(Optional.of(MatchJobSnapshot.completed(json)));
 
@@ -102,7 +102,7 @@ class ItemMatchJobServiceTest {
 
     @Test
     void getLostItemMatchesResult_schedulesWhenSnapshotMissing() {
-        when(lostItemRepository.existsById(2L)).thenReturn(true);
+        activeLostItem(2L);
         when(matchJobStore.find(MatchJobItemType.LOST, 2L)).thenReturn(Optional.empty());
         when(matchJobStore.preparePending(MatchJobItemType.LOST, 2L)).thenReturn(true);
 
@@ -129,7 +129,7 @@ class ItemMatchJobServiceTest {
                 .build();
         String json = jsonMapper.writeValueAsString(List.of(match));
 
-        when(lostItemRepository.existsById(1L)).thenReturn(true);
+        activeLostItem(1L);
         when(foundItemRepository.findById(99L)).thenReturn(Optional.empty());
         when(matchJobStore.find(MatchJobItemType.LOST, 1L))
                 .thenReturn(Optional.of(MatchJobSnapshot.completed(json)));
@@ -160,7 +160,7 @@ class ItemMatchJobServiceTest {
         FoundItem activeFoundItem = mock(FoundItem.class);
         when(activeFoundItem.getItemStatus()).thenReturn(ItemStatus.SEARCHING);
 
-        when(lostItemRepository.existsById(1L)).thenReturn(true);
+        activeLostItem(1L);
         when(foundItemRepository.findById(1L)).thenReturn(Optional.of(activeFoundItem));
         when(matchJobStore.find(MatchJobItemType.LOST, 1L))
                 .thenReturn(Optional.of(MatchJobSnapshot.completed(json)));
@@ -173,44 +173,39 @@ class ItemMatchJobServiceTest {
     }
 
     @Test
-    void rescheduleSearchingFoundItemMatches_usesSearchingStatusAnd30DayCutoff() {
-        FoundItem recent = mock(FoundItem.class);
-        when(recent.getId()).thenReturn(10L);
-        ArgumentCaptor<LocalDateTime> cutoffCaptor = ArgumentCaptor.forClass(LocalDateTime.class);
-        when(foundItemRepository.findByItemStatusAndCreatedAtGreaterThanEqualOrderByCreatedAtDesc(
-                eq(ItemStatus.SEARCHING), cutoffCaptor.capture()))
-                .thenReturn(List.of(recent));
-        when(matchJobStore.preparePending(MatchJobItemType.FOUND, 10L)).thenReturn(true);
+    void rescheduleSearchingFoundItemMatches_includesAllAges() {
+        FoundItem olderThanThirtyDays = FoundItem.builder().itemStatus(ItemStatus.SEARCHING).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(olderThanThirtyDays, "id", 10L);
+        org.springframework.test.util.ReflectionTestUtils.setField(olderThanThirtyDays, "createdAt", LocalDateTime.now().minusDays(365));
+        when(foundItemRepository.findSearchingIdsByItemStatus(ItemStatus.SEARCHING))
+                .thenReturn(List.of(olderThanThirtyDays.getId(), 11L));
+        when(matchJobStore.preparePending(eq(MatchJobItemType.FOUND), any())).thenReturn(true);
 
         itemMatchJobService.rescheduleSearchingFoundItemMatches();
 
-        LocalDateTime cutoff = cutoffCaptor.getValue();
-        assertThat(cutoff).isBefore(LocalDateTime.now().minusDays(29));
-        assertThat(cutoff).isAfter(LocalDateTime.now().minusDays(31));
         verify(matchJobExecutor).submitFoundItemMatch(10L);
+        verify(matchJobExecutor).submitFoundItemMatch(11L);
+        verify(foundItemRepository, never()).findByItemStatusAndCreatedAtGreaterThanEqualOrderByCreatedAtDesc(any(), any());
     }
 
     @Test
-    void rescheduleSearchingLostItemMatches_usesSearchingStatusAnd30DayCutoff() {
-        LostItem recent = mock(LostItem.class);
-        when(recent.getId()).thenReturn(20L);
-        ArgumentCaptor<LocalDateTime> cutoffCaptor = ArgumentCaptor.forClass(LocalDateTime.class);
-        when(lostItemRepository.findByItemStatusAndCreatedAtGreaterThanEqualOrderByCreatedAtDesc(
-                eq(ItemStatus.SEARCHING), cutoffCaptor.capture()))
-                .thenReturn(List.of(recent));
+    void rescheduleSearchingLostItemMatches_includesAllAges() {
+        LostItem olderThanThirtyDays = LostItem.builder().itemStatus(ItemStatus.SEARCHING).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(olderThanThirtyDays, "id", 20L);
+        org.springframework.test.util.ReflectionTestUtils.setField(olderThanThirtyDays, "createdAt", LocalDateTime.now().minusDays(365));
+        when(lostItemRepository.findByItemStatusOrderByCreatedAtDesc(ItemStatus.SEARCHING))
+                .thenReturn(List.of(olderThanThirtyDays));
         when(matchJobStore.preparePending(MatchJobItemType.LOST, 20L)).thenReturn(true);
 
         itemMatchJobService.rescheduleSearchingLostItemMatches();
 
-        LocalDateTime cutoff = cutoffCaptor.getValue();
-        assertThat(cutoff).isBefore(LocalDateTime.now().minusDays(29));
-        assertThat(cutoff).isAfter(LocalDateTime.now().minusDays(31));
         verify(matchJobExecutor).submitLostItemMatch(20L);
+        verify(lostItemRepository, never()).findByItemStatusAndCreatedAtGreaterThanEqualOrderByCreatedAtDesc(any(), any());
     }
 
     @Test
     void getLostItemMatchesResult_retriesWhenFailed() {
-        when(lostItemRepository.existsById(2L)).thenReturn(true);
+        activeLostItem(2L);
         when(matchJobStore.find(MatchJobItemType.LOST, 2L))
                 .thenReturn(Optional.of(MatchJobSnapshot.failed("error")));
         when(matchJobStore.preparePending(MatchJobItemType.LOST, 2L)).thenReturn(true);
@@ -219,5 +214,101 @@ class ItemMatchJobServiceTest {
 
         assertThat(result.getStatus()).isEqualTo(MatchResultStatus.FAILED);
         verify(matchJobExecutor).submitLostItemMatch(eq(2L));
+    }
+
+    @Test
+    void foundFeatureCompletionRefreshesSourceAndAllActiveOppositePosts() {
+        FoundItem source = mock(FoundItem.class);
+        when(source.getItemStatus()).thenReturn(ItemStatus.SEARCHING);
+        when(foundItemRepository.findById(1L)).thenReturn(Optional.of(source));
+        LostItem opposite = mock(LostItem.class);
+        when(opposite.getId()).thenReturn(2L);
+        when(lostItemRepository.findByItemStatusOrderByCreatedAtDesc(ItemStatus.SEARCHING)).thenReturn(List.of(opposite));
+        when(matchJobStore.preparePending(any(), any())).thenReturn(true);
+
+        itemMatchJobService.refreshAfterFeaturesChanged(new ItemEmbedding.Key(ItemEmbedding.ItemType.FOUND, 1L));
+
+        verify(matchJobExecutor).submitFoundItemMatch(1L);
+        verify(matchJobExecutor).submitLostItemMatch(2L);
+        verify(lostItemRepository, never()).findByItemStatusAndCreatedAtGreaterThanEqualOrderByCreatedAtDesc(any(), any());
+    }
+
+    @Test
+    void lostFeatureCompletionRefreshesSourceAndAllActiveOppositePosts() {
+        LostItem source = mock(LostItem.class);
+        when(source.getItemStatus()).thenReturn(ItemStatus.SEARCHING);
+        when(lostItemRepository.findById(1L)).thenReturn(Optional.of(source));
+        when(foundItemRepository.findSearchingIdsByItemStatus(ItemStatus.SEARCHING)).thenReturn(List.of(2L));
+        when(matchJobStore.preparePending(any(), any())).thenReturn(true);
+
+        itemMatchJobService.refreshAfterFeaturesChanged(new ItemEmbedding.Key(ItemEmbedding.ItemType.LOST, 1L));
+
+        verify(matchJobExecutor).submitLostItemMatch(1L);
+        verify(matchJobExecutor).submitFoundItemMatch(2L);
+        verify(foundItemRepository, never()).findByItemStatusAndCreatedAtGreaterThanEqualOrderByCreatedAtDesc(any(), any());
+    }
+
+    @Test
+    void legacyCacheCanBeReadWithMissingCompositeFields() {
+        FoundItemMatchResponse response = jsonMapper.readValue(
+                "{\"locationScore\":0.7,\"foundItem\":null}", FoundItemMatchResponse.class);
+        assertThat(response.getLocationScore()).isEqualTo(0.7);
+        assertThat(response.getTotalScore()).isNull();
+        assertThat(response.getTextScore()).isNull();
+        assertThat(response.getImageScore()).isNull();
+        assertThat(response.getRawImageCosine()).isNull();
+        assertThat(response.getWeightsCase()).isNull();
+    }
+
+    @Test
+    void compositeFieldsSurviveCacheRoundTrip() {
+        FoundItemMatchResponse response = FoundItemMatchResponse.builder()
+                .locationScore(0.7).textScore(0.5).imageScore(0.0).rawImageCosine(-0.2)
+                .totalScore(0.38).weightsCase(MatchWeightsCase.LOCATION_TEXT_IMAGE).build();
+        FoundItemMatchResponse restored = jsonMapper.readValue(
+                jsonMapper.writeValueAsString(response), FoundItemMatchResponse.class);
+        assertThat(restored.getTotalScore()).isEqualTo(0.38);
+        assertThat(restored.getTextScore()).isEqualTo(0.5);
+        assertThat(restored.getImageScore()).isZero();
+        assertThat(restored.getRawImageCosine()).isEqualTo(-0.2);
+        assertThat(restored.getWeightsCase()).isEqualTo(MatchWeightsCase.LOCATION_TEXT_IMAGE);
+    }
+
+    @Test
+    void returnedFoundSourceIgnoresAnyPreviouslyCachedMatches() {
+        FoundItem source = mock(FoundItem.class);
+        when(source.getItemStatus()).thenReturn(ItemStatus.RETURNED);
+        when(foundItemRepository.findById(1L)).thenReturn(Optional.of(source));
+
+        var result = itemMatchJobService.getFoundItemMatchesResult(1L);
+
+        assertThat(result.getStatus()).isEqualTo(MatchResultStatus.COMPLETED);
+        assertThat(result.getMatches()).isEmpty();
+        org.mockito.Mockito.verifyNoInteractions(matchJobStore, matchJobExecutor);
+    }
+
+    @Test
+    void returnedLostSourceIgnoresAnyPreviouslyCachedMatches() {
+        LostItem source = mock(LostItem.class);
+        when(source.getItemStatus()).thenReturn(ItemStatus.RETURNED);
+        when(lostItemRepository.findById(1L)).thenReturn(Optional.of(source));
+
+        var result = itemMatchJobService.getLostItemMatchesResult(1L);
+
+        assertThat(result.getStatus()).isEqualTo(MatchResultStatus.COMPLETED);
+        assertThat(result.getMatches()).isEmpty();
+        org.mockito.Mockito.verifyNoInteractions(matchJobStore, matchJobExecutor);
+    }
+
+    private void activeFoundItem(Long id) {
+        FoundItem item = mock(FoundItem.class);
+        when(item.getItemStatus()).thenReturn(ItemStatus.SEARCHING);
+        when(foundItemRepository.findById(id)).thenReturn(Optional.of(item));
+    }
+
+    private void activeLostItem(Long id) {
+        LostItem item = mock(LostItem.class);
+        when(item.getItemStatus()).thenReturn(ItemStatus.SEARCHING);
+        when(lostItemRepository.findById(id)).thenReturn(Optional.of(item));
     }
 }
