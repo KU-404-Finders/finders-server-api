@@ -43,7 +43,8 @@ public class ChatWebSocketConfig implements WebSocketMessageBrokerConfigurer {
             public Message<?> preSend(Message<?> message, MessageChannel channel) {
                 var headers = SimpMessageHeaderAccessor.wrap(message);
                 // Broker broadcasts carry recipient session IDs, not necessarily a Principal.
-                if (headers.getMessageType() == SimpMessageType.MESSAGE && !authentication.validSession(headers.getSessionId())) {
+                if (headers.getMessageType() == SimpMessageType.MESSAGE
+                        && !authentication.validDelivery(headers.getSessionId(), headers.getSubscriptionId())) {
                     return null;
                 }
                 return message;

@@ -28,6 +28,7 @@ public class UserService {
         int lostItemCount = lostItemService.countByUserId(user.getId());
 
         return UserMeResponse.builder()
+                .id(user.getId())
                 .email(user.getEmail())
                 .name(user.getName())
                 .foundItemCount(foundItemCount)

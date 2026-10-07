@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class UserWithdrawalService {
 
     private final UserRepository userRepository;
+    private final org.springframework.context.ApplicationEventPublisher events;
 
     @Transactional
     public void withdraw(String authenticatedEmail) {
@@ -18,5 +19,6 @@ public class UserWithdrawalService {
         }
 
         userRepository.deleteByEmail(authenticatedEmail);
+        events.publishEvent(new com.finders.domain.chat.ChatSubscriptionRevoked(authenticatedEmail, null));
     }
 }

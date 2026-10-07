@@ -9,6 +9,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.data.domain.PageRequest;
 import java.time.Instant;
 import java.util.List;
+import org.springframework.context.ApplicationEventPublisher;
 
 @Service
 @RequiredArgsConstructor
@@ -17,6 +18,7 @@ public class ChatService {
     private final ChatRoomRepository rooms;
     private final ChatMessageRepository messages;
     private final UserRepository users;
+    private final ApplicationEventPublisher events;
 
     public record RoomView(Long id, Long creatorId, Long recipientId, Instant createdAt) {
         static RoomView of(ChatRoom room) {
@@ -50,6 +52,14 @@ public class ChatService {
         return userId;
     }
 
+    public void requireVisibleMember(Long roomId, String email) {
+        Long userId = requireUser(email).getId();
+        ChatRoom room = memberRoom(roomId, userId, false);
+        boolean hidden = room.getCreatorId().equals(userId)
+                ? room.getCreatorHiddenAt() != null : room.getRecipientHiddenAt() != null;
+        if (hidden) throw new AccessDeniedException("나간 채팅방입니다. 재입장 후 구독하세요.");
+    }
+
     private ChatRoom memberRoom(Long roomId, Long userId, boolean lock) {
         ChatRoom room = (lock ? rooms.findByIdForUpdate(roomId) : rooms.findById(roomId))
                 .orElseThrow(() -> new AccessDeniedException("채팅방에 접근할 수 없습니다."));
@@ -79,13 +89,41 @@ public class ChatService {
         if (recipientId == null || recipientId.equals(userId) || !users.existsById(recipientId)) {
             throw new IllegalArgumentException("다른 회원의 유효한 ID가 필요합니다.");
         }
-        return RoomView.of(rooms.save(new ChatRoom(userId, recipientId)));
+        // Lock an existing shared row before lookup: even simultaneous A->B/B->A serialize.
+        users.findByIdForChatCreation(Math.min(userId, recipientId))
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 회원입니다."));
+        var existing = rooms.findPairRoomIds(userId, recipientId, PageRequest.of(0, 1));
+        ChatRoom room;
+        if (existing.isEmpty()) {
+            room = rooms.save(new ChatRoom(userId, recipientId));
+            notifyBoth(room);
+        } else {
+            room = memberRoom(existing.getFirst(), userId, true);
+            room.claimPair();
+            room.showFor(userId); // Reopening must not unhide the peer's list without a new message.
+            events.publishEvent(new ChatRoomListChanged(room.getId(), List.of(email)));
+        }
+        return RoomView.of(room);
+    }
+
+    @Transactional
+    public void leave(Long roomId, String email) {
+        Long userId = requireUser(email).getId();
+        memberRoom(roomId, userId, true).hideFor(userId);
+        events.publishEvent(new ChatSubscriptionRevoked(email, roomId));
+        events.publishEvent(new ChatRoomListChanged(roomId, List.of(email)));
+    }
+
+    private void notifyBoth(ChatRoom room) {
+        var emails = users.findAllById(List.of(room.getCreatorId(), room.getRecipientId()))
+                .stream().map(User::getEmail).toList();
+        events.publishEvent(new ChatRoomListChanged(room.getId(), emails));
     }
 
     public List<RoomView> list(String email, int page) {
         if (page < 0) throw new IllegalArgumentException("page는 0 이상이어야 합니다.");
         Long userId = requireUser(email).getId();
-        return rooms.findByCreatorIdOrRecipientIdOrderByIdDesc(userId, userId, PageRequest.of(page, 50))
+        return rooms.findVisibleRooms(userId, PageRequest.of(page, 50))
                 .stream().map(RoomView::of).toList();
     }
 
@@ -106,6 +144,9 @@ public class ChatService {
         if (content == null || content.isBlank() || content.length() > 2000) {
             throw new IllegalArgumentException("메시지는 공백이 아닌 1~2000자여야 합니다.");
         }
-        return MessageView.of(messages.save(new ChatMessage(roomId, userId, content)), room);
+        var saved = messages.save(new ChatMessage(roomId, userId, content));
+        room.showForBoth();
+        notifyBoth(room);
+        return MessageView.of(saved, room);
     }
 }

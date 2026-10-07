@@ -34,6 +34,34 @@ class ChatChannelInterceptorTest {
         verify(chats).requireUser("alice@example.com");
     }
 
+    @Test void leavingRevokesOnlyThatRoomsSubscriptionsUntilFreshSubscribe() {
+        var connect = StompHeaderAccessor.create(StompCommand.CONNECT);
+        connect.setSessionId("a");
+        connect.setNativeHeader("Authorization", "Bearer " + jwt.createAccessToken("alice@example.com"));
+        interceptor.preSend(frame(connect), null);
+        for (String id : new String[]{"messages", "read"}) {
+            var sub = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+            sub.setSessionId("a"); sub.setUser(connect.getUser()); sub.setSubscriptionId(id);
+            sub.setDestination("/topic/chat/rooms/2" + (id.equals("read") ? "/read" : ""));
+            interceptor.preSend(frame(sub), null);
+        }
+        assertThat(interceptor.validDelivery("a", "messages")).isTrue();
+        interceptor.revoke(new com.finders.domain.chat.ChatSubscriptionRevoked("alice@example.com", 2L));
+        assertThat(interceptor.validDelivery("a", "messages")).isFalse();
+        assertThat(interceptor.validDelivery("a", "read")).isFalse();
+        assertThat(interceptor.validDelivery("a", "room-list")).isTrue();
+        var fresh = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        fresh.setSessionId("a"); fresh.setUser(connect.getUser()); fresh.setSubscriptionId("fresh");
+        fresh.setDestination("/topic/chat/rooms/2");
+        interceptor.preSend(frame(fresh), null);
+        assertThat(interceptor.validDelivery("a", "fresh")).isTrue();
+        assertThat(interceptor.validDelivery("a", "messages")).isFalse();
+        interceptor.revoke(new com.finders.domain.chat.ChatSubscriptionRevoked("alice@example.com", null));
+        assertThat(interceptor.validDelivery("a", "fresh")).isFalse();
+        assertThat(interceptor.validDelivery("a", "room-list")).isFalse();
+        assertThatThrownBy(() -> interceptor.preSend(frame(fresh), null)).isInstanceOf(AccessDeniedException.class);
+    }
+
     @Test void rejectsRefreshToken() {
         assertThatThrownBy(() -> connect(jwt.createRefreshToken("alice@example.com")))
                 .isInstanceOf(AccessDeniedException.class);
@@ -50,6 +78,18 @@ class ChatChannelInterceptorTest {
         disconnect.setSessionId("session-1");
         interceptor.preSend(frame(disconnect), null);
         assertThat(interceptor.validSession("session-1")).isFalse();
+    }
+
+    @Test void allowsOnlyOwnRoomListQueue() {
+        Principal user = connect(jwt.createAccessToken("alice@example.com"));
+        var accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        accessor.setUser(user);
+        accessor.setDestination("/user/queue/chat-rooms");
+        interceptor.preSend(frame(accessor), null);
+        for (String destination : new String[]{"/user/bob/queue/chat-rooms", "/queue/chat-rooms", "/user/queue/*"}) {
+            accessor.setDestination(destination);
+            assertThatThrownBy(() -> interceptor.preSend(frame(accessor), null)).isInstanceOf(AccessDeniedException.class);
+        }
     }
 
     @Test void rejectsMissingToken() {

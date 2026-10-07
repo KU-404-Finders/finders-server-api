@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
 import java.util.Optional;
+import java.util.List;
 
 public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
     // Both send and read use this lock: IDs within a room cannot commit out of order.
@@ -14,5 +15,11 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
     @Query("select r from ChatRoom r where r.id = :roomId")
     Optional<ChatRoom> findByIdForUpdate(@Param("roomId") Long roomId);
 
-    Slice<ChatRoom> findByCreatorIdOrRecipientIdOrderByIdDesc(Long creatorId, Long recipientId, Pageable pageable);
+    @Query("select r from ChatRoom r where (r.creatorId = :userId and r.creatorHiddenAt is null) "
+            + "or (r.recipientId = :userId and r.recipientHiddenAt is null) order by r.id desc")
+    Slice<ChatRoom> findVisibleRooms(@Param("userId") Long userId, Pageable pageable);
+
+    @Query("select r.id from ChatRoom r where (r.creatorId = :a and r.recipientId = :b) "
+            + "or (r.creatorId = :b and r.recipientId = :a) order by r.id asc")
+    List<Long> findPairRoomIds(@Param("a") Long a, @Param("b") Long b, Pageable pageable);
 }
