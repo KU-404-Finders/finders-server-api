@@ -11,6 +11,9 @@ import lombok.extern.jackson.Jacksonized;
 @Jacksonized
 public class UserMeResponse {
 
+    @Schema(description = "사용자 ID", example = "1")
+    private final Long id;
+
     @Schema(description = "이메일", example = "student@konkuk.ac.kr")
     private final String email;
 

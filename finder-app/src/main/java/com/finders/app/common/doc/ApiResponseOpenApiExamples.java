@@ -80,6 +80,7 @@ public final class ApiResponseOpenApiExamples {
 
     public static final String USER_ME_200 =
             "{\"success\":true,\"message\":\"사용자 정보 조회 성공\",\"data\":{"
+                    + "\"id\":1,"
                     + "\"email\":\"student@konkuk.ac.kr\","
                     + "\"name\":\"홍길동\","
                     + "\"foundItemCount\":2,"
