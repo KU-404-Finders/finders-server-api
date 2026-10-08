@@ -1,38 +1,76 @@
-# 홈서버 AI 기능 반영 준비
+# GHCR 모델 이미지와 홈서버 AI 배포
 
-운영 AI 활성화 전 설정·데이터 이전·복구 절차다.
-기본 `docker-compose.home.yml`과 CI는 AI 서비스를 활성화하지 않는다.
+대상은 Intel N100, Ubuntu, Docker Compose 환경이다. 모델 가중치를 Git에
+커밋하거나 별도 압축파일로 전달하지 않는다. GitHub-hosted runner가 고정된 모델을
+포함한 `linux/amd64` 이미지를 만들고, 홈서버는 GHCR에서 검증된 이미지만 내려받는다.
 
-## 현재 배포와 새 기능의 차이
+## 첫 푸시의 동작과 GitHub 설정
 
-- 현재 `main` 푸시는 `deploy.yml`을 통해 Java 이미지를 빌드하고 홈서버에 자동 배포한다.
-  단순 소스 보관이 아니다. 검토 브랜치 푸시와 `main` 병합은 구분해야 한다.
-- 현재 운영 Compose는 PostgreSQL 17 Alpine, Redis, Java 서버와 기존 DB 볼륨·uploads를 사용한다.
-  `prod` 프로필만 적용하며 AI 컨테이너·pgvector 설치·모델 캐시는 준비하지 않는다.
-- 새 `docker-compose.home.ai.yml`은 두 파일을 **명시적으로 함께 지정했을 때만** 적용되는
-  준비용 override다. 단독 실행용이 아니며 기존 배포 workflow가 자동으로 읽지 않는다.
-- 공통 설정의 `spring.flyway.enabled=false`는 Flyway 의존성 추가만으로 기존 DB에
-  기본 자동 마이그레이션이 실행되는 것을 막는다. `prod`만 사용하면 AI worker와 feature
-  schema bootstrap은 꺼져 있다. `features`를 추가하면 별도 bootstrap이 실행된다.
-- `features` 없는 상태에서도 기존 위치 추천은 유지된다. AI 기능을 사용하려면 Python
-  파일뿐 아니라 Java 연동·저장소·마이그레이션·설정과 Android 응답 처리가 함께 필요하다.
+`main` 푸시 시 `deploy.yml`이 Java 이미지와 `publish-ai.yml`의 AI 이미지를 준비한다.
+AI 이미지에서는 외부 네트워크와 모델 마운트 없이 실제 API 추론까지 확인한 후 업로드한다.
+두 이미지의 digest는 Actions 실행 요약에 표시된다.
 
-## 활성화 전에 반드시 합의할 배포 흐름
+**운영 배포는 저장소 Actions 변수 `FINDERS_DEPLOY_ENABLED`가 정확히 `true`일 때만 실행된다.**
+변수가 없거나 `false`이면 빌드·검증·GHCR 업로드까지만 실행하고 홈서버에는 접속하지 않는다.
+기존 운영 서비스는 그대로 유지된다. 초기 준비 전에는 이 변수를 켜지 않는다.
 
-**현재 자동 배포를 그대로 둔 채 이 override를 운영에 먼저 활성화하면 안 된다.**
-다음 `main` 배포가 기본 Compose만 다시 적용해 `prod,features`를 `prod`로 바꾸고,
-DB 이미지도 일반 Alpine 이미지로 되돌릴 수 있다. pgvector 데이터가 생긴 뒤 이런
-이미지 전환은 단순 기능 비활성화가 아니다.
+GitHub 설정:
 
-운영 담당자와 아래 배포 변경을 함께 검토해야 한다.
+1. `Settings → Actions → General`에서 Actions와 사용하는 `actions/*`, `docker/*` 액션을
+   허용한다. workflow가 `packages: write`를 직접 선언하므로 기본 Workflow permissions를
+   광범위한 읽기/쓰기로 바꿀 필요는 없다. 개인 PAT나 Hugging Face 토큰도 필요하지 않다.
+2. 새 AI 패키지는 `ghcr.io/ku-404-finders/finders-ai-service`이며 처음에는 private이다.
+   같은 저장소의 `GITHUB_TOKEN`으로 게시하고 저장소에 연결한다. 조직 정책이나 기존 동명
+   패키지 때문에 권한 오류가 나면 조직 `Packages → finders-ai-service → Package settings`
+   에서 `finders-server-api`의 Actions 접근 권한을 확인한다. 공개로 전환할 필요는 없다.
+3. 아래 최초 DB 준비와 복원 검증을 완료한 뒤에만
+   `Settings → Secrets and variables → Actions → Variables → New repository variable`
+   에서 `FINDERS_DEPLOY_ENABLED=true`를 설정한다. 이는 비밀값이 아닌 배포 스위치다.
+4. `Actions → CI/CD Pipeline → Run workflow`, branch `main`, `deploy=true`로 최초 배포한다.
+   기본 수동 실행은 `deploy=false`라 이미지 게시만 한다. 이후 `main` 푸시는 스위치가 켜진
+   동안 검증된 Java/AI 쌍을 배포한다. 수동 배포도 `main`에서만 허용한다.
 
-1. AI 이미지의 별도 빌드·배포 담당과 고정 태그/digest를 정한다. 현 CI는 Java 이미지뿐이다.
-2. 승인된 override와 설정을 `/home/hyungyu/services/finders`에 지속적으로 배치하고,
-   이후의 모든 `config`·`pull`·`up`·상태 확인이 동일한 두 Compose 파일과 환경 파일을
-   읽도록 배포 경로를 함께 수정한다. 실제 운영의 Compose project 이름도 유지한다.
-3. Java/AI 이미지·pgvector 이미지·모델 및 처리 버전을 함께 기록한다. Java 이미지만
-   이전 버전으로 돌리는 현재 rollback은 DB/AI 롤백을 대신하지 못한다.
-4. AI 활성화 이후에도 평상시 배포가 운영 설정·DB 이미지·볼륨을 바꾸지 않는지 staging에서 확인한다.
+설정한 스위치는 이후 main 푸시에도 적용된다. 준비 중이거나 자동 배포를 중지하려면
+`false`로 변경한다. GitHub의 수동 실행 버튼은 workflow가 기본 브랜치에 반영된 뒤 생긴다.
+
+참고: [GHCR 인증](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry),
+[패키지 권한](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility),
+[수동 workflow 실행](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow).
+
+## 이미지와 모델
+
+| 구성 | 고정 값 |
+| --- | --- |
+| 텍스트 | `fastino/gliner2-multi-v1` |
+| 텍스트 revision | `ce747d79a8e362d3dee0b0b26d1201f7f1a8615a` |
+| 텍스트 정규화 | `gliner-campus-v3` |
+| 이미지 | `facebook/dinov2-base` |
+| 이미지 revision | `f9e44c814b77203eaa57a6bdbbd535f21ede1415` |
+| 이미지 처리 | `dinov2-exif-rgb-bit224-cls-l2-v1`, 768차원 |
+| 실행 | Python 3.12, CPU PyTorch 2.8.0, Uvicorn worker 1개 |
+| 홈서버 기본값 | CPU 스레드 2개, feature 배치 1개 |
+
+AI build context는 `./ai-service`, Docker target은 `bundled`다. 루트 Dockerfile은
+Java 전용이다. 이미지의 `/models/hub`에는 원본 사전학습 snapshot, `/models/model-manifest.json`
+에는 파일 SHA256·모델 revision·실제 라이브러리 버전, `/models/licenses`에는 라이선스가 있다.
+모델 다운로드 레이어는 애플리케이션 코드와 분리되어 코드만 바뀌면 재사용할 수 있다.
+라이브러리 세부 버전은 `ai-service/requirements*.txt`와 README를 따른다.
+
+다운로드는 이미지 빌드 중에만 허용한다. 실행 시에는 `HF_HUB_OFFLINE=1`,
+`TRANSFORMERS_OFFLINE=1`, `MODEL_LOCAL_FILES_ONLY=true`이며 UID 10001로 추론한다.
+모델은 이미지 자체에 영속 보관되므로 호스트 캐시 경로, 모델 이메일 전달, 별도 모델 설치가
+필요 없다. 이전 `/models/gliner`, `/models/dino` bind mount는 새 overlay에서 제거했다.
+모델 캐시를 이미지 경로 위에 다시 마운트하지 않는다.
+
+홈서버는 `internal: true` AI 네트워크를 통해 Java와만 통신한다. 외부 포트와 Traefik
+라우터는 만들지 않는다. DB·게시글·사용자 사진·환경 비밀값은 빌드 컨텍스트에 넣지 않는다.
+
+## 최초 운영 전환의 경계
+
+GHCR 업로드만으로 pgvector 설치, DB 마이그레이션, 전체 게시글 재처리가 실행되지는 않는다.
+평상시 배포 스크립트는 DB 컨테이너를 변경하거나 재시작하지 않는다.
+아래 백업·복원 검증과 **실제 PG17+pgvector 준비는 운영 담당자가 승인한 별도 작업**이다.
+자원 사양이 충분하다는 가정은 DB 전환 승인을 대신하지 않는다.
 
 ## DB·스토리지 사전 조사와 백업
 
@@ -84,91 +122,79 @@ Alpine musl과 Debian glibc의 locale/collation 차이, 파일 소유권, 기존
 계정은 기존 게시글 테이블에 trigger를 생성하고 feature 테이블·함수·sequence를
 관리할 권한이 필요하다. 필요 이상의 운영 권한을 자동 부여하지 않는다.
 
-## AI 이미지·모델 캐시 준비
+## 홈서버에서 한 번 준비할 설정
 
-AI build context는 저장소의 `./ai-service`다. 루트 Dockerfile은 Java 전용이므로
-Python 코드를 루트 이미지에 넣거나 현재 CI가 AI도 빌드한다고 가정하지 않는다.
+기존 APP_HOME `/home/hyungyu/services/finders`와 Compose project 이름을 유지한다.
+`finders-db`가 승인된 **digest 고정 PG17+pgvector 이미지**로 실행되고,
+`finders_db`에 `vector` 확장이 설치된 상태까지 위 절차로 준비한다.
+배포 스크립트는 실행 중인 DB 이미지 ID와 승인 digest가 같은지, PG17과 vector가 있는지
+검사하며 맞지 않으면 애플리케이션을 변경하기 전에 중단한다.
 
-```sh
-# 검토한 저장소에서만 실행하는 별도 이미지 빌드 예시.
-# FINDERS_AI_IMAGE를 승인된 불변 태그로 먼저 지정해야 한다.
-docker build --tag "${FINDERS_AI_IMAGE:?승인된 AI 이미지 태그 필요}" ./ai-service
+저장소의 `.env.ai.example`을 APP_HOME의 `.env.ai`로 복사하여 다음을 설정한다.
+기존 `.env`와 `.deploy.env`를 덮어쓰지 않는다. `.env.ai` 권한은 `600`으로 둔다.
+
+```dotenv
+FINDERS_AI_ROLLOUT_APPROVED=true
+FINDERS_PGVECTOR_IMAGE=승인한_이미지_저장소@sha256:승인한_64자리_digest
+FINDERS_AI_CPU_THREADS=2
+FINDERS_FEATURE_BATCH_SIZE=1
 ```
 
-이 명령은 모델 가중치를 포함하지 않는다. build host와 홈서버 아키텍처가 다르면 해당
-Linux 아키텍처용 빌드를 별도로 검증한다. 로컬에 빌드한 이미지는 자동으로 홈서버에
-전달되지 않는다. 승인된 registry 배포 또는 이미지 전달 방법을 운영 담당자가 정한다.
-현 CI는 AI 이미지를 생성·배포하지 않는다. 운영 APP_HOME에 AI 소스가 없다면
-`up --build`를 쓰지 않고 사전에 전달한 이미지로 `up --no-build`를 사용한다.
+`FINDERS_AI_ROLLOUT_APPROVED`는 백업·복원·최초 전환 검토를 마쳤다는 운영 담당자의 표시다.
+비밀번호나 토큰이 아니며, 준비 전에는 `false`로 유지한다. Java/AI digest는 배포 작업이
+`.deploy.env`에 자동 기록하므로 이 파일에 수동 입력하지 않는다.
+기존 DB/JWT/SMTP/업로드 비밀값은 `.env`에 그대로 둔다.
 
-| 구성 | 고정 값 |
-| --- | --- |
-| 텍스트 | `fastino/gliner2-multi-v1` |
-| 텍스트 revision | `ce747d79a8e362d3dee0b0b26d1201f7f1a8615a` |
-| 텍스트 정규화 | `gliner-campus-v3` |
-| 이미지 | `facebook/dinov2-base` |
-| 이미지 revision | `f9e44c814b77203eaa57a6bdbbd535f21ede1415` |
-| 이미지 처리 | `dinov2-exif-rgb-bit224-cls-l2-v1`, 768차원 |
-| 실행 | Python 3.12, CPU PyTorch 2.8.0, 한 Uvicorn worker |
+홈서버에서 매번 소스를 빌드하지 않는다. 기존 self-hosted runner의 `linux,finders` 라벨을
+그대로 사용한다. 저장소 workflow의 `GITHUB_TOKEN`으로 GHCR에 로그인하고, 검증된 이미지
+쌍을 내려받아 배포한다. 별도 SSH 공개·PAT 전달·모델 파일 전송은 기본 경로에 필요 없다.
 
-모델과 전처리 라이브러리 세부 버전은 `ai-service/requirements*.txt`와 README를 따른다.
-이 Dockerfile은 CPU wheel을 설치한다. GPU를 사용하려면 이미지와 장치 제공을 별도
-설계·검증해야 하며 `MODEL_DEVICE=cuda`만 설정하면 안 된다.
+## 배포와 복구
 
-- 고정 revision의 사전학습 가중치를 운영 담당자가 승인된 경로에 별도로 준비한다.
-- `FINDERS_AI_TEXT_CACHE_DIR` 아래에는 `models--fastino--gliner2-multi-v1`,
-  `FINDERS_AI_IMAGE_CACHE_DIR` 아래에는 `models--facebook--dinov2-base`가 있어야 한다.
-  각 모델의 `blobs`와 `snapshots/<revision>` 및 상대 심볼릭 링크를 함께 보존한다.
-  두 모델이 하나의 Hub cache에 있다면 두 설정에 같은 경로를 사용해도 된다.
-- 경로는 절대 경로·기존 디렉터리여야 하며 AI 사용자 UID10001이 읽을 수 있어야 한다.
-  없는 경로를 빈 폴더로 자동 생성하지 않는다. 캐시는 읽기 전용 bind mount이며,
-  컨테이너 재생성 후에도 호스트에 보존된다. Git과 이미지에 가중치를 넣지 않는다.
-- AI 컨테이너는 별도 `internal: true` 네트워크에서 Java 서버와만 연결하며 host port와
-  proxy router를 만들지 않는다. offline/local-files-only로 외부 추론·자동 다운로드를 막는다.
-- CPU thread 수와 memory/disk 여유, cold start 및 API 추론 시간은 홈서버에서 측정한다.
-  Java 요청 timeout 120초와 worker lease 900초를 무작정 늘리지 않는다.
+`deploy.yml`은 Java/AI 두 빌드가 모두 성공한 뒤에만 `scripts/deploy_home.sh`를 실행한다.
+스크립트는 같은 홈서버에 대한 중복 실행을 잠그고 다음을 수행한다.
 
-## 설정 합성 검토
+1. 기존 `.env`, 운영 승인, PG17/vector, 승인 DB 이미지와 프로젝트를 확인한다.
+2. 후보 `compose.yaml`, `compose.ai.yaml`, 이미지 digest 환경 파일을 별도로 준비한다.
+3. 항상 같은 두 Compose 파일과 `.env`, `.env.ai`, release 환경 파일로 구성·이미지를 확인한다.
+4. Java와 AI 서비스만 전환한다. 기존 DB·Redis·uploads·볼륨은 재생성하지 않는다.
+5. Java health와 두 AI 모델 readiness를 각각 확인한 뒤에만 정상 release 설정을 반영한다.
+6. 실패하면 이전 Java/AI 쌍을 복구한다. 최초 AI 도입 실패는 이전 Java와 `prod`/AI 비활성
+   설정으로 복구하고 새 AI를 중지한다. 어느 경로에서도 pgvector DB를 일반 PostgreSQL로
+   되돌리거나 DB migration을 역실행하지 않는다.
 
-`.env.ai.example`을 `.env.ai`로 복사한 뒤 빈 필수 항목을 채운다. 기존 `.env`를
-덮어쓰지 않는다. `.env.ai`는 Git에서 제외한다. 예시에는 운영 비밀번호가 없다.
-다음은 서비스를 시작하거나 DB를 변경하지 않는 구성 검증 명령이다.
+배포 기록과 이전 설정은 APP_HOME의 `.releases`에 보관한다. 배포 이미지 쌍과 실행 결과는
+Actions 로그/요약에서 확인한다. 일반 `docker compose up`으로 기본 파일만 적용하면 AI
+설정이나 DB 이미지가 되돌아갈 수 있으므로, 새 workflow의 배포 경로를 계속 사용한다.
+
+`features` 활성화 시 `FeatureSchemaBootstrap`이 기존 JPA 테이블 준비 후 전용 Flyway
+history `flyway_feature_schema_history`와 V1/V2를 적용한다. 앱 전체 스키마를 Flyway로
+바꾸지 않고 기존 `ddl-auto:update`는 유지한다. schema 적용 실패와 AI 준비 실패를 별개로
+확인한다. Java health만 통과했다고 AI 준비가 완료된 것은 아니다.
+
+자동 복구는 애플리케이션 이미지 복구이며 운영 DB 복원은 아니다. DB 복구가 필요하면
+쓰기를 중지하고 검증된 백업을 별도 DB/볼륨에 복원한 뒤 전환한다. 기존 운영 볼륨을 삭제하거나
+적용된 migration을 수정하지 않는다. 기존 글 전체를 자동 재처리하지 않는다.
+
+## 로컬 검증
 
 ```sh
-# 저장소 루트에서 검토할 때. .deploy.env는 승인된 Java 이미지 참조를 담는다.
-docker compose --env-file .env --env-file .deploy.env --env-file .env.ai \
-  -f docker-compose.home.yml -f docker-compose.home.ai.yml config --quiet
+# 빠른 단위 테스트: 가중치 다운로드 없음
+cd ai-service
+python -m pytest -m 'not real_models'
+cd ..
+python3 -m unittest discover -s scripts/tests -v
+
+# N100용 실제 모델 포함 이미지: 운영 DB와 연결하지 않음
+docker build --platform linux/amd64 --target bundled -t finders-ai:check ./ai-service
+docker run --name finders-ai-check --network none -d finders-ai:check
+docker exec finders-ai-check python /service/scripts/smoke_models.py
+docker rm -f finders-ai-check
 ```
 
-실제 홈서버 APP_HOME에서는 기존 파일 이름이 `compose.yaml`이므로 첫 `-f` 이름을
-맞춘다. 배포 경로의 원래 project 이름도 유지한다. `config` 전체 출력에는 환경 값이
-들어갈 수 있으므로 공개 게시하거나 Git에 저장하지 않는다.
-
-검토할 최종 항목:
-
-- DB image만 승인된 PG17+pgvector 참조로 바뀌며 기존 볼륨명/경로/DB credentials 유지.
-- Java는 기존 이미지·UID/GID·uploads·proxy·DB/Redis 연결을 유지하고 `prod,features`로 전환.
-- 업로드 public URL은 `https://finders.hyungyu.dev/uploads`를 유지한다.
-  `localhost:18080` URL의 로컬 더미 DB와 사진을 운영 DB로 이식하지 않는다.
-  안전한 이미지 읽기는 관리되는 UUID 경로와 설정 URL prefix가 일치해야 한다.
-- AI 이미지가 준비되어 있고, 실제 cache snapshot을 읽을 수 있으며 외부 ports가 없다.
-- 기본 feature batch는 1이다. 초기 부하를 관찰한 뒤에만 조정한다.
-
-## 승인 후 staging 검증과 운영 전환
-
-1. 백업 복원·pgvector 이미지·새 배포 흐름까지 staging에서 확인한 뒤 운영 승인을 받는다.
-2. `features` 활성화 시 `FeatureSchemaBootstrap`이 기존 JPA 테이블 준비 후 전용 Flyway
-   history `flyway_feature_schema_history`를 baseline 0으로 만들고 V1/V2를 적용한다.
-   앱 전체 기존 스키마를 Flyway로 전환하는 작업은 아니다. 기존 `ddl-auto:update`는 유지된다.
-3. `GET /health/ready`가 두 모델 모두 준비됨을 확인한다. Java `/actuator/health`만으로
-   AI 준비가 확인되지는 않는다. AI가 실패해도 API/위치 추천은 기동할 수 있도록
-   Compose는 AI `service_started`만 기다린다.
-4. staging 테스트 글로 JSONB 태그·768차원/유한/L2 이미지, 사진 없음, 한 모달리티 실패,
-   수정/삭제 경합, 반대 유형 추천 점수 및 AI 비활성화 시 기존 기능을 확인한다.
-5. 운영의 기존 업로드 파일을 로컬 저장소 읽기 경로로 읽을 수 있는지 승인된 테스트 글로
-   확인한다. Java Alpine의 안전한 파일 읽기도 실제 홈서버 아키텍처에서 검증한다.
-6. `flyway_feature_schema_history` 적용 성공, feature 실패/재시도, outbox 전달 지연,
-   match queue와 DB connection, CPU/메모리를 관찰하며 운영 전환한다.
+Pull request CI에서는 빠른 테스트만 실행한다. main 게시 workflow는 실제 모델 이미지를
+빌드하고 위 오프라인 API 검증을 통과한 동일 이미지만 업로드한다. 이 테스트는 배포 재현성과
+응답 계약을 검증하며, 매칭 정확도나 N100 처리량을 증명하지 않는다.
 
 ## 기존 글 재처리와 버전 변경
 
@@ -187,20 +213,3 @@ DB trigger로 처리되며, 과거 글은 승인된 게시글 유형과 ID 목�
 버전이 다른 과거 feature는 비교에서 제외되고 캐시 namespace도 바뀐다. 호환되지 않는
 벡터/태그를 섞지 않는다. 이전 버전 재처리는 별도 승인이 필요하다.
 로컬 더미 데이터와 시연용 도구는 운영에 사용하지 않는다.
-
-## 복구
-
-- 먼저 새 처리/배포를 중지하고 쓰기 중지 또는 서비스 유지 범위를 결정한다.
-- AI worker를 끌 때는 승인된 합성 설정에서 `prod`로 되돌리되 **pgvector가 설치된 DB
-  이미지와 기존 볼륨은 유지**한다. 기존 기본 Compose를 그대로 `up`하는 방식으로
-  DB 이미지를 되돌리지 않는다. DB trigger와 처리 대기는 남을 수 있으므로 상태를 기록한다.
-- 알려진 호환 Java/AI 이미지로 롤백하고 기존 API를 확인한다. 기존 feature history를
-  삭제하거나 이미 적용한 V1/V2를 수정하지 않는다.
-- DB 복구가 필요하면 검증한 백업을 별도 DB/볼륨에 복원하고 백업 이후 쓰기와 uploads의
-  복구 범위를 합의한 뒤 전환한다. 기존 운영 볼륨을 삭제하지 않는다.
-- 현 deploy.yml의 Java 이미지 rollback만으로 위 절차가 자동 실행된다고 간주하지 않는다.
-
-## 배포 검증 항목
-
-운영 DB/확장/마이그레이션 이력, 모델 cache와 자원, 운영 사진 읽기, AI 이미지 전달,
-배포 workflow, 신규 글 처리와 재시도를 staging에서 확인한 뒤 운영에 적용한다.

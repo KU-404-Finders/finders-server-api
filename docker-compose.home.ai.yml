@@ -1,5 +1,4 @@
-# OPT-IN ONLY: compose together with docker-compose.home.yml after the rollout
-# checks in docs/ai-home-rollout.md. The current deploy.yml does NOT use this file.
+# Activated only by the approved home rollout; always combine with the base file.
 services:
   finders-db:
     # Operator must first validate this exact PG17 + pgvector image against a
@@ -7,33 +6,17 @@ services:
     image: ${FINDERS_PGVECTOR_IMAGE:?Set a restore-tested PostgreSQL 17 pgvector image}
 
   finders-ai:
-    image: ${FINDERS_AI_IMAGE:?Set the separately built immutable AI image reference}
-    build:
-      context: ./ai-service
-      dockerfile: Dockerfile
+    image: ${FINDERS_AI_IMAGE:?Set the verified GHCR AI image digest}
+    platform: linux/amd64
     restart: unless-stopped
     environment:
       MODEL_DEVICE: cpu
-      MODEL_CPU_THREADS: ${FINDERS_AI_CPU_THREADS:-4}
+      MODEL_CPU_THREADS: ${FINDERS_AI_CPU_THREADS:-2}
+      MODEL_CACHE_DIR: /models/hub
       MODEL_LOCAL_FILES_ONLY: 'true'
       HF_HUB_OFFLINE: '1'
       TRANSFORMERS_OFFLINE: '1'
       HF_HUB_DISABLE_TELEMETRY: '1'
-      TEXT_MODEL_PATH: /models/gliner/models--fastino--gliner2-multi-v1/snapshots/ce747d79a8e362d3dee0b0b26d1201f7f1a8615a
-      IMAGE_MODEL_PATH: /models/dino/models--facebook--dinov2-base/snapshots/f9e44c814b77203eaa57a6bdbbd535f21ede1415
-    volumes:
-      - type: bind
-        source: ${FINDERS_AI_TEXT_CACHE_DIR:?Set the absolute existing GLiNER2 cache directory}
-        target: /models/gliner
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ${FINDERS_AI_IMAGE_CACHE_DIR:?Set the absolute existing DINOv2 cache directory}
-        target: /models/dino
-        read_only: true
-        bind:
-          create_host_path: false
     networks:
       - ai-internal
     labels:
@@ -47,8 +30,8 @@ services:
 
   finders-server:
     environment:
-      SPRING_PROFILES_ACTIVE: prod,features
-      FINDERS_AI_ENABLED: 'true'
+      SPRING_PROFILES_ACTIVE: ${FINDERS_SPRING_PROFILES:-prod,features}
+      FINDERS_AI_ENABLED: '${FINDERS_AI_ENABLED:-true}'
       FINDERS_AI_BASE_URL: http://finders-ai:8000
       FINDERS_FEATURE_BATCH_SIZE: ${FINDERS_FEATURE_BATCH_SIZE:-1}
     depends_on:

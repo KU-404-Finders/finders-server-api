@@ -130,7 +130,8 @@ Only one Uvicorn worker runs to avoid loading multiple large model copies.
 
 The container listens on port **8000**. Publish it only on a private network or
 loopback; the service intentionally relies on its caller/network for access
-control. The server's Compose file supplies the model mounts and connection URL.
+control. The home Compose overlay uses a model-bundled GHCR image on an internal
+network, without a public port or host model mounts.
 
 | Environment | Default | Meaning |
 | --- | --- | --- |
@@ -154,9 +155,30 @@ variables. Mount trusted immutable snapshots read-only; directory naming is not
 a cryptographic integrity check of externally modified files.
 
 Docker additionally sets `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, and disables
-telemetry. It does not download weights at image build or startup. Mount prepared
-model caches read-only and set the snapshot paths above. See
-[`docs/ai-home-rollout.md`](../docs/ai-home-rollout.md) for home-server preparation.
+telemetry. The default `bundled` target downloads only the fixed pretrained
+snapshots during the build and includes them under `/models/hub`, with model
+attribution. It does not download anything at startup. Model layers are independent
+of application code, so a dictionary/code change can reuse the existing weights.
+Do not mount another directory over `/models/hub` in this image.
+
+```sh
+docker build --platform linux/amd64 --target bundled -t finders-ai:check ./ai-service
+docker run --name finders-ai-check --network none -d finders-ai:check
+docker exec finders-ai-check python /service/scripts/smoke_models.py
+docker rm -f finders-ai-check
+```
+
+Run these commands from the server repository root. The smoke test calls the real
+HTTP API on container loopback, using synthetic text and an in-memory PNG. No
+host model directory, published port, database or external network is required.
+The model-free `runtime` build target remains available for development with
+existing read-only model caches; it is not the published home-server image.
+
+`publish-ai.yml` builds and tests the bundled `linux/amd64` image before publishing
+it to `ghcr.io/ku-404-finders/finders-ai-service`. Deployment uses the returned
+digest. Pull requests run lightweight tests without downloading pretrained
+models. See [`docs/ai-home-rollout.md`](../docs/ai-home-rollout.md) for publishing,
+GitHub permissions and the separately approved first home-server activation.
 
 For a native setup, install `requirements.txt` and `requirements-models.txt` in a
 Python 3.12 environment, export the snapshot paths and offline settings, then run

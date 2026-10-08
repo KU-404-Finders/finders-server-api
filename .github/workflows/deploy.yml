@@ -4,9 +4,14 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: 'Deploy to the prepared home server (also requires FINDERS_DEPLOY_ENABLED=true)'
+        type: boolean
+        default: false
 
 concurrency:
-  group: deploy-${{ github.ref }}
+  group: finders-home-release
   cancel-in-progress: false
 
 permissions:
@@ -18,19 +23,14 @@ env:
   APP_HOME: /home/hyungyu/services/finders
 
 jobs:
-  # ---------------------------------------------------------
-  # Job 1: GitHub-hosted runner
-  # Docker image build → GHCR push
-  # ---------------------------------------------------------
   build-and-push:
     runs-on: ubuntu-latest
-
+    outputs:
+      image: ${{ steps.release.outputs.image }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
@@ -39,104 +39,82 @@ jobs:
       - name: Test and build boot Jar
         run: ./gradlew test :finder-app:bootJar --no-daemon --parallel
 
-      - name: Login to GHCR
-        uses: docker/login-action@v3
+      - name: Test deployment safeguards
+        run: python3 -m unittest discover -s scripts/tests -v
+
+      - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # GitHub Actions cache backend는 기본 docker driver가 아닌 Buildx container driver를 요구한다.
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@v4
 
-      - name: Build and push image
+      - name: Build and push server image
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
+          platforms: linux/amd64
           push: true
           tags: |
             ${{ env.IMAGE }}:${{ github.sha }}
             ${{ env.IMAGE }}:latest
-          # 실행 이미지의 레이어를 캐시한다. Gradle 빌드는 위 단계에서 수행한다.
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           cache-from: type=gha,scope=finders-server-api
           cache-to: type=gha,mode=min,scope=finders-server-api
 
-  # ---------------------------------------------------------
-  # Job 2: Home Server self-hosted runner
-  # GHCR image pull → Docker Compose deployment
-  # ---------------------------------------------------------
-  deploy:
-    needs: build-and-push
-    runs-on: [self-hosted, linux, finders]
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Prepare deployment files
-        run: |
-          set -euo pipefail
-
-          mkdir -p "${{ env.APP_HOME }}"
-          mkdir -p "${{ env.APP_HOME }}/uploads"
-
-          cp docker-compose.home.yml \
-            "${{ env.APP_HOME }}/compose.yaml"
-
-      - name: Login to GHCR
-        run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" \
-            | docker login ghcr.io \
-                -u "${{ github.actor }}" \
-                --password-stdin
-
-      - name: Deploy
+      - name: Record immutable server image
+        id: release
         env:
-          FINDERS_IMAGE: ${{ env.IMAGE }}:${{ github.sha }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: echo "image=${IMAGE}@${DIGEST}" >> "$GITHUB_OUTPUT"
+
+  publish-ai:
+    uses: ./.github/workflows/publish-ai.yml
+
+  deploy:
+    needs: [build-and-push, publish-ai]
+    if: >-
+      ${{ vars.FINDERS_DEPLOY_ENABLED == 'true' && github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || inputs.deploy == true) }}
+    runs-on: [self-hosted, linux, finders]
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Deploy the verified image pair
+        env:
+          DEPLOY_SERVER_IMAGE: ${{ needs.build-and-push.outputs.image }}
+          DEPLOY_AI_IMAGE: ${{ needs.publish-ai.outputs.image }}
+        run: >-
+          bash scripts/deploy_home.sh
+          --app-home "$APP_HOME"
+          --server-image "$DEPLOY_SERVER_IMAGE"
+          --ai-image "$DEPLOY_AI_IMAGE"
+
+  release-summary:
+    needs: [build-and-push, publish-ai]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Record the release and deployment gate
+        env:
+          SERVER_IMAGE: ${{ needs.build-and-push.outputs.image }}
+          AI_IMAGE: ${{ needs.publish-ai.outputs.image }}
+          DEPLOY_ENABLED: ${{ vars.FINDERS_DEPLOY_ENABLED }}
         run: |
-          set -euo pipefail
-
-          cd "${{ env.APP_HOME }}"
-
-          previous_image=""
-          if [ -f .deploy.env ]; then
-            previous_image="$(sed -n 's/^FINDERS_IMAGE=//p' .deploy.env | head -n 1)"
-          fi
-
-          # .env는 운영 비밀값 전용으로 보존하고, 배포할 immutable image tag만 별도 관리한다.
-          printf 'FINDERS_IMAGE=%s\n' "$FINDERS_IMAGE" > .deploy.env
-
-          docker compose --env-file .env --env-file .deploy.env config >/dev/null
-          docker compose --env-file .env --env-file .deploy.env pull
-          docker compose --env-file .env --env-file .deploy.env up -d
-
-          for attempt in $(seq 1 36); do
-            health_status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' finders-server)"
-            if [ "$health_status" = "healthy" ]; then
-              exit 0
-            fi
-
-            if [ "$health_status" = "unhealthy" ]; then
-              break
-            fi
-
-            sleep 5
-          done
-
-          echo "Finders health check failed. Current status: $health_status" >&2
-
-          if [ -n "$previous_image" ] && [ "$previous_image" != "$FINDERS_IMAGE" ]; then
-            echo "Restoring the previous application image." >&2
-            printf 'FINDERS_IMAGE=%s\n' "$previous_image" > .deploy.env
-            docker compose --env-file .env --env-file .deploy.env pull finders-server || true
-            docker compose --env-file .env --env-file .deploy.env up -d --no-deps finders-server || true
-          fi
-
-          exit 1
-
-      - name: Show deployment status
-        run: |
-          cd "${{ env.APP_HOME }}"
-          docker compose --env-file .env --env-file .deploy.env ps
+          {
+            echo '### Verified release images'
+            echo "Server: \`$SERVER_IMAGE\`"
+            echo "AI: \`$AI_IMAGE\`"
+            echo "Home deployment enabled: \`${DEPLOY_ENABLED:-false}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
