@@ -24,12 +24,16 @@ import java.util.Set;
 public class CampusBuildingRegistry {
 
     private static final String BUILDINGS_RESOURCE = "campus/konkuk_buildings_full_coordinates.json";
-    private static final String BOUNDARY_RESOURCE = "campus/konkuk_campus_boundary.json";
+    private static final String BOUNDARY_RESOURCE = "campus/konkuk_campus_map_boundary.json";
+    private static final String GEOGRAPHIC_BOUNDARY_RESOURCE = "campus/konkuk_campus_boundary.json";
+    // Match the mobile map's inclusive edge hit test.
+    private static final double BOUNDARY_TOLERANCE_METERS = 0.8;
 
     private final JsonMapper jsonMapper;
 
     private final Map<String, CampusBuilding> buildingsByName = new LinkedHashMap<>();
     private List<double[]> campusBoundaryRing = List.of();
+    private List<double[]> geographicBoundaryRing = List.of();
 
     @PostConstruct
     void init() throws IOException {
@@ -67,7 +71,10 @@ public class CampusBuildingRegistry {
     }
 
     public boolean isInsideCampus(double latitude, double longitude) {
-        return PolygonGeodesy.isPointInPolygon(latitude, longitude, campusBoundaryRing);
+        // Keep previously accepted saved locations valid, and include the full visible map outline.
+        return PolygonGeodesy.isPointInPolygon(latitude, longitude, geographicBoundaryRing)
+                || PolygonGeodesy.distanceToPolygonBoundaryMeters(latitude, longitude, campusBoundaryRing)
+                <= BOUNDARY_TOLERANCE_METERS;
     }
 
     private void loadBuildings() throws IOException {
@@ -112,10 +119,15 @@ public class CampusBuildingRegistry {
     }
 
     private void loadCampusBoundary() throws IOException {
-        try (InputStream inputStream = new ClassPathResource(BOUNDARY_RESOURCE).getInputStream()) {
+        campusBoundaryRing = loadBoundaryRing(BOUNDARY_RESOURCE);
+        geographicBoundaryRing = loadBoundaryRing(GEOGRAPHIC_BOUNDARY_RESOURCE);
+    }
+
+    private List<double[]> loadBoundaryRing(String resource) throws IOException {
+        try (InputStream inputStream = new ClassPathResource(resource).getInputStream()) {
             JsonNode root = jsonMapper.readTree(inputStream);
             JsonNode coordinates = root.get("features").get(0).get("geometry").get("coordinates").get(0);
-            campusBoundaryRing = jsonMapper.convertValue(
+            return jsonMapper.convertValue(
                     coordinates,
                     jsonMapper.getTypeFactory().constructCollectionType(List.class, double[].class)
             );
