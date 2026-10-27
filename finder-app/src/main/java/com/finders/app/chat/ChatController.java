@@ -11,24 +11,38 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Controller;
 import java.security.Principal;
 import java.util.List;
+import com.finders.common.enums.ChatPostType;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 @Controller
 @RequiredArgsConstructor
+@io.swagger.v3.oas.annotations.tags.Tag(name = "Chat", description = "게시물별 1:1 채팅방·대화 이력·읽음 처리")
+@io.swagger.v3.oas.annotations.security.SecurityRequirement(name = com.finders.app.common.doc.OpenApiConstants.JWT_SCHEME)
 public class ChatController {
     private final ChatService chats;
     private final SimpMessagingTemplate broker;
 
-    public record CreateRoom(@NotNull @Positive Long recipientId) {}
+    public record CreateRoom(
+            @Schema(description = "상대 회원 ID", example = "2") @NotNull @Positive Long recipientId,
+            @Schema(description = "게시물 종류: LOST=분실물, FOUND=습득물. postId와 함께 전달. 둘 다 생략 시 구버전 일반 채팅", example = "FOUND") ChatPostType postType,
+            @Schema(description = "해당 종류의 게시물 ID. postType과 함께 전달", example = "10") @Positive Long postId) {}
     public record SendMessage(@NotBlank @Size(max = 2000) String content) {}
     public record ReadRequest(@NotNull @Positive Long lastReadMessageId) {}
 
     @PostMapping("/api/v1/chat/rooms")
+    @Operation(summary = "게시물별 채팅방 생성 또는 재입장",
+            description = "같은 게시물 종류·ID와 같은 두 회원이면 기존 방을 반환합니다. 게시물 작성자가 참여자여야 합니다. "
+                    + "기존 Android의 recipientId 단독 요청은 게시물 없는 일반 방을 재사용합니다. postType/postId는 둘 다 전달하거나 둘 다 생략해야 합니다.")
     @ResponseBody
     public ApiResponse<ChatService.RoomView> create(Principal principal, @Valid @RequestBody CreateRoom request) {
-        return ApiResponse.success(chats.create(principal.getName(), request.recipientId()), "채팅방 생성");
+        return ApiResponse.success(chats.create(principal.getName(), request.recipientId(), request.postType(), request.postId()),
+                "게시물 채팅방 생성 또는 재입장");
     }
 
     @GetMapping("/api/v1/chat/rooms")
+    @Operation(summary = "내 채팅방 목록", description = "게시물 제목을 roomName으로 반환합니다. "
+            + "postType/postId 및 마지막 메시지·발신자·시각을 포함하며 최신 대화순입니다. 메시지가 없으면 마지막 메시지 필드는 null입니다.")
     @ResponseBody
     public ApiResponse<List<ChatService.RoomView>> list(Principal principal,
                                                       @RequestParam(defaultValue = "0") int page) {

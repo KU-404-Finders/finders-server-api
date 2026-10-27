@@ -3,21 +3,43 @@ package com.finders.domain.chat;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.Instant;
+import com.finders.common.enums.ChatPostType;
 
 @Entity
-@Table(name = "chat_rooms", uniqueConstraints = @UniqueConstraint(name = "uk_chat_room_pair",
-        columnNames = {"participant_low_id", "participant_high_id"}))
+@Table(name = "chat_rooms", uniqueConstraints = @UniqueConstraint(name = "uk_chat_room_post_pair",
+        columnNames = {"post_type", "post_id", "participant_low_id", "participant_high_id"}), indexes = {
+        @Index(name = "idx_chat_rooms_creator_activity", columnList = "creator_id,last_activity_at DESC,id DESC"),
+        @Index(name = "idx_chat_rooms_recipient_activity", columnList = "recipient_id,last_activity_at DESC,id DESC")})
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ChatRoom {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    @Column(nullable = false)
+    @Column(name = "creator_id", nullable = false)
     private Long creatorId;
-    @Column(nullable = false)
+    @Column(name = "recipient_id", nullable = false)
     private Long recipientId;
-    @Column(nullable = false)
+    @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+
+    // Nullable only for rooms created before post-based chat was introduced.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "post_type", length = 10)
+    private ChatPostType postType;
+    @Column(name = "post_id")
+    private Long postId;
+    @Column(name = "post_title", length = 100)
+    private String postTitle;
+    @Column(name = "last_message_id")
+    private Long lastMessageId;
+    @Column(name = "last_message", length = 2000)
+    private String lastMessage;
+    @Column(name = "last_message_at")
+    private Instant lastMessageAt;
+    @Column(name = "last_message_sender_id")
+    private Long lastMessageSenderId;
+    @Column(name = "last_activity_at")
+    private Instant lastActivityAt;
 
     // Nullable for existing rooms; legacy duplicates are preserved rather than deleted.
     @Column(name = "participant_low_id")
@@ -39,7 +61,23 @@ public class ChatRoom {
         this.creatorId = creatorId;
         this.recipientId = recipientId;
         this.createdAt = Instant.now();
+        this.lastActivityAt = createdAt;
         claimPair();
+    }
+
+    public ChatRoom(Long creatorId, Long recipientId, ChatPostType postType, Long postId, String postTitle) {
+        this(creatorId, recipientId);
+        this.postType = postType;
+        this.postId = postId;
+        this.postTitle = postTitle;
+    }
+
+    public void recordMessage(ChatMessage message) {
+        lastMessageId = message.getId();
+        lastMessage = message.getContent();
+        lastMessageAt = message.getCreatedAt();
+        lastMessageSenderId = message.getSenderId();
+        lastActivityAt = message.getCreatedAt();
     }
 
     public void claimPair() {

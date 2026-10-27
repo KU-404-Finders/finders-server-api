@@ -51,9 +51,14 @@ set -a && source .env && set +a   # macOS/Linux. IntelliJ는 Run Configuration�
 ### 실시간 채팅 (WebSocket + STOMP)
 
 회원 간 1:1 채팅, 대화 이력 저장, JWT 인증 및 방 참여자 권한 검사를 지원합니다.
+채팅방은 게시물 종류(`FOUND`/`LOST`)·게시물 ID·두 참여자별로 구분됩니다.
+기존 Android의 `recipientId` 단독 생성 요청도 게시물 없는 일반 채팅으로 지원합니다.
+목록에는 게시물 제목(`roomName`), 마지막 메시지/전송 시각을 반환하고 최신 대화순으로 정렬합니다.
+기존 DB는 [게시물별 채팅 전환 SQL](deploy/sql/20261024-post-chat.sql)을 새 백엔드 시작 전에 적용하세요.
 메시지의 `unreadCount`(1/0), 읽음 처리 API와 실시간 읽음 알림을 지원합니다.
 화면에서 `1`을 숨기려면 프론트에서 읽음 요청과 읽음 토픽 구독을 연결해야 합니다.
 REST 방 관리 API와 `/ws/chat` 연결 예시는 [채팅 연동 안내](docs/chat-stomp.md)를 참고하세요.
+현재 Android 소스와의 호환 범위와 화면 연결 지점은 [Android 채팅 연동 확인](docs/android-chat-compatibility.md)에 정리했습니다.
 
 인증 없이 호출 가능한 경로는 `SecurityConfig` 기준입니다. 그 외는 **Access Token** (`Authorization: Bearer ...`) 이 필요합니다.
 

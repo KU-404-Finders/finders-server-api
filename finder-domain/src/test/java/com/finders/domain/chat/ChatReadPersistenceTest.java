@@ -43,12 +43,14 @@ class ChatReadPersistenceTest {
             return new JpaTransactionManager(factory);
         }
         @Bean UserRepository userRepository() { return mock(UserRepository.class); }
+        @Bean ChatPostLookup chatPostLookup() { return mock(ChatPostLookup.class); }
     }
 
     @Autowired ChatService chats;
     @Autowired ChatRoomRepository rooms;
     @Autowired ChatMessageRepository messages;
     @Autowired UserRepository users;
+    @Autowired ChatPostLookup posts;
     private Long roomId;
 
     @BeforeEach void prepare() {
@@ -63,7 +65,9 @@ class ChatReadPersistenceTest {
         when(users.findByEmail("b")).thenReturn(Optional.of(b));
         when(users.existsById(20L)).thenReturn(true);
         when(users.findByIdForChatCreation(10L)).thenReturn(Optional.of(a));
-        roomId = chats.create("a", 20L).id();
+        when(posts.require(com.finders.common.enums.ChatPostType.FOUND, 1L))
+                .thenReturn(new ChatPostLookup.PostInfo(20L, "테스트 게시물"));
+        roomId = chats.create("a", 20L, com.finders.common.enums.ChatPostType.FOUND, 1L).id();
     }
 
     @Test void persistsReadStateAcrossTransactionsAndKeepsNewMessagesUnread() {

@@ -20,6 +20,8 @@ import javax.sql.DataSource;
 import java.util.*;
 import java.util.concurrent.*;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import static com.finders.common.enums.ChatPostType.*;
 
 @SpringJUnitConfig(ChatRoomLifecycleTest.Config.class)
 class ChatRoomLifecycleTest {
@@ -44,23 +46,27 @@ class ChatRoomLifecycleTest {
         @Bean JpaTransactionManager transactionManager(EntityManagerFactory factory) {
             return new JpaTransactionManager(factory);
         }
+        @Bean ChatPostLookup chatPostLookup() { return mock(ChatPostLookup.class); }
     }
     @Autowired ChatService chats;
     @Autowired ChatRoomRepository rooms;
     @Autowired ChatMessageRepository messages;
     @Autowired UserRepository users;
+    @Autowired ChatPostLookup posts;
     Long a;
     Long b;
     @BeforeEach void prepare() {
         messages.deleteAll(); rooms.deleteAll(); users.deleteAll();
         a = user("a"); b = user("b");
+        reset(posts);
+        when(posts.require(any(), anyLong())).thenReturn(new ChatPostLookup.PostInfo(b, "게시물 제목"));
     }
     Long user(String email) {
         return users.save(User.builder().email(email).name(email).password("test-only")
                 .role(UserRole.USER).build()).getId();
     }
     @Test void leaveReopenAndNewMessagePreserveHistoryAndReadState() {
-        Long id = chats.create("a", b).id();
+        Long id = chats.create("a", b, FOUND, 1L).id();
         var old = chats.send(id, "b", "old");
         chats.markRead(id, "a", old.id());
         chats.leave(id, "a");
@@ -72,7 +78,7 @@ class ChatRoomLifecycleTest {
         assertThat(chats.list("b", 0)).hasSize(1);
         assertThat(chats.history(id, "a", null, 50)).hasSize(1);
         chats.leave(id, "b");
-        assertThat(chats.create("a", b).id()).isEqualTo(id);
+        assertThat(chats.create("a", b, FOUND, 1L).id()).isEqualTo(id);
         chats.requireVisibleMember(id, "a");
         assertThat(chats.list("a", 0)).hasSize(1);
         assertThat(chats.list("b", 0)).isEmpty();
@@ -82,17 +88,20 @@ class ChatRoomLifecycleTest {
         assertThat(chats.list("b", 0)).hasSize(1);
         assertThat(chats.history(id, "a", null, 50))
                 .extracting(ChatService.MessageView::unreadCount).containsExactly(1, 0);
-        assertThat(chats.create("b", a).id()).isEqualTo(id);
+        assertThat(chats.create("b", a, FOUND, 1L).id()).isEqualTo(id);
         assertThat(rooms.count()).isEqualTo(1);
     }
-    @Test void simultaneousReverseCreationReusesOneRoom() throws Exception {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void simultaneousReverseCreationReusesOneRoom(boolean postBased) throws Exception {
         var start = new CountDownLatch(1);
         try (var pool = Executors.newFixedThreadPool(6)) {
             var results = new ArrayList<Future<Long>>();
             for (int i = 0; i < 6; i++) {
                 boolean reverse = i % 2 == 0;
                 results.add(pool.submit(() -> { start.await();
-                    return chats.create(reverse ? "b" : "a", reverse ? a : b).id(); }));
+                    return chats.create(reverse ? "b" : "a", reverse ? a : b,
+                            postBased ? FOUND : null, postBased ? 1L : null).id(); }));
             }
             start.countDown();
             Set<Long> ids = new HashSet<>();
@@ -102,11 +111,11 @@ class ChatRoomLifecycleTest {
         }
     }
     @Test void databaseAlsoRejectsReverseDuplicate() {
-        chats.create("a", b);
-        assertThatThrownBy(() -> rooms.saveAndFlush(new ChatRoom(b, a)))
+        chats.create("a", b, FOUND, 1L);
+        assertThatThrownBy(() -> rooms.saveAndFlush(new ChatRoom(b, a, FOUND, 1L, "게시물 제목")))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
     }
-    @Test void legacyDuplicatesRemainIntactAndOldestIsReused() {
+    @Test void legacyRoomsArePreservedWithoutGuessingTheirPost() {
         var first = new ChatRoom(a, b);
         var second = new ChatRoom(b, a);
         for (var room : List.of(first, second)) {
@@ -115,17 +124,83 @@ class ChatRoomLifecycleTest {
             rooms.save(room);
         }
         chats.send(second.getId(), "a", "legacy history");
-        assertThat(chats.create("b", a).id()).isEqualTo(first.getId());
-        assertThat(rooms.count()).isEqualTo(2);
+        assertThat(chats.create("b", a, FOUND, 1L).id()).isNotIn(first.getId(), second.getId());
+        assertThat(rooms.count()).isEqualTo(3);
         assertThat(chats.history(second.getId(), "b", null, 50)).hasSize(1);
     }
     @Test void outsiderCannotLeaveAndInvalidMessageDoesNotUnhide() {
         user("outsider");
-        Long id = chats.create("a", b).id();
+        Long id = chats.create("a", b, FOUND, 1L).id();
         assertThatThrownBy(() -> chats.leave(id, "outsider"))
                 .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
         chats.leave(id, "a");
         assertThatThrownBy(() -> chats.send(id, "b", " ")).isInstanceOf(IllegalArgumentException.class);
         assertThat(chats.list("a", 0)).isEmpty();
+    }
+
+    @Test void samePairCanHaveSeparateRoomsPerPostAndPostType() {
+        Long first = chats.create("a", b, FOUND, 1L).id();
+        Long second = chats.create("a", b, FOUND, 2L).id();
+        Long lost = chats.create("a", b, LOST, 1L).id();
+        assertThat(Set.of(first, second, lost)).hasSize(3);
+        assertThat(chats.create("b", a, FOUND, 1L).id()).isEqualTo(first);
+        assertThat(chats.create("b", a, FOUND, 2L).id()).isEqualTo(second);
+        assertThat(chats.create("b", a, LOST, 1L).id()).isEqualTo(lost);
+    }
+
+    @Test void oldAndroidRequestReusesLegacyRoomWithoutGuessingPost() {
+        var legacy = rooms.save(new ChatRoom(a, b));
+        var duplicate = rooms.save(new ChatRoom(b, a));
+        chats.leave(legacy.getId(), "a");
+        var reopened = chats.create("a", b, null, null);
+        assertThat(reopened.id()).isEqualTo(legacy.getId());
+        assertThat(reopened.postId()).isNull();
+        assertThat(reopened.postType()).isNull();
+        assertThat(chats.create("b", a, null, null).id()).isEqualTo(legacy.getId());
+        assertThat(chats.create("a", b, FOUND, 1L).id()).isNotIn(legacy.getId(), duplicate.getId());
+        assertThat(rooms.count()).isEqualTo(3);
+        var sent = chats.send(legacy.getId(), "a", "기존 앱 메시지");
+        assertThat(sent.content()).isEqualTo("기존 앱 메시지");
+        assertThat(sent.postId()).isNull();
+        assertThat(chats.history(legacy.getId(), "b", null, 50)).hasSize(1);
+    }
+
+    @Test void incompletePostReferenceIsRejectedInsteadOfSilentlyCreatingLegacyRoom() {
+        assertThatThrownBy(() -> chats.create("a", b, FOUND, null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> chats.create("a", b, null, 1L)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(rooms.count()).isZero();
+        verifyNoInteractions(posts);
+    }
+
+    @Test void listUsesPostTitleAndLatestMessageAndMovesOlderRoomToTop() {
+        Long older = chats.create("a", b, FOUND, 1L).id();
+        Long newer = chats.create("a", b, FOUND, 2L).id();
+        chats.send(newer, "a", "다른 게시물 대화");
+        var sent = chats.send(older, "b", "가장 최근 메시지");
+        when(posts.titles(anyList())).thenReturn(Map.of(new ChatPostLookup.Key(FOUND, 1L), "변경된 게시물 제목"));
+        var list = chats.list("a", 0);
+        assertThat(list).extracting(ChatService.RoomView::id).containsExactly(older, newer);
+        var top = list.getFirst();
+        assertThat(top.roomName()).isEqualTo("변경된 게시물 제목");
+        assertThat(top.postTitle()).isEqualTo(top.roomName());
+        assertThat(top.postId()).isEqualTo(1L);
+        assertThat(top.postType()).isEqualTo(FOUND);
+        assertThat(top.lastMessage()).isEqualTo(sent.content());
+        assertThat(top.lastMessageAt()).isEqualTo(sent.createdAt());
+        assertThat(top.lastMessageSenderId()).isEqualTo(b);
+        assertThat(top.lastMessageId()).isEqualTo(sent.id());
+        assertThat(sent.postId()).isEqualTo(1L);
+        assertThat(sent.postType()).isEqualTo(FOUND);
+        assertThat(chats.history(older, "a", null, 50).getFirst().unreadCount()).isEqualTo(1);
+    }
+
+    @Test void emptyRoomHasTitleAndNoMessageAndUnrelatedUsersCannotCreatePostRoom() {
+        var room = chats.create("a", b, FOUND, 1L);
+        assertThat(room.roomName()).isEqualTo("게시물 제목");
+        assertThat(room.lastMessage()).isNull();
+        assertThat(room.lastMessageAt()).isNull();
+        when(posts.require(FOUND, 2L)).thenReturn(new ChatPostLookup.PostInfo(999L, "다른 사람 게시물"));
+        assertThatThrownBy(() -> chats.create("a", b, FOUND, 2L)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(rooms.count()).isEqualTo(1);
     }
 }
