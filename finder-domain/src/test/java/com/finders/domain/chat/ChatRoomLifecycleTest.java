@@ -19,6 +19,7 @@ import jakarta.persistence.EntityManagerFactory;
 import javax.sql.DataSource;
 import java.util.*;
 import java.util.concurrent.*;
+import java.time.temporal.ChronoUnit;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static com.finders.common.enums.ChatPostType.*;
@@ -186,7 +187,9 @@ class ChatRoomLifecycleTest {
         assertThat(top.postId()).isEqualTo(1L);
         assertThat(top.postType()).isEqualTo(FOUND);
         assertThat(top.lastMessage()).isEqualTo(sent.content());
-        assertThat(top.lastMessageAt()).isEqualTo(sent.createdAt());
+        // Instant.now() may have nanoseconds on CI; timestamp(6) rounds to microseconds on persistence.
+        assertThat(top.lastMessageAt()).isCloseTo(sent.createdAt(), within(1, ChronoUnit.MICROS));
+        assertThat(top.lastMessageAt()).isEqualTo(chats.history(older, "a", null, 50).getFirst().createdAt());
         assertThat(top.lastMessageSenderId()).isEqualTo(b);
         assertThat(top.lastMessageId()).isEqualTo(sent.id());
         assertThat(sent.postId()).isEqualTo(1L);
@@ -202,5 +205,21 @@ class ChatRoomLifecycleTest {
         when(posts.require(FOUND, 2L)).thenReturn(new ChatPostLookup.PostInfo(999L, "다른 사람 게시물"));
         assertThatThrownBy(() -> chats.create("a", b, FOUND, 2L)).isInstanceOf(IllegalArgumentException.class);
         assertThat(rooms.count()).isEqualTo(1);
+    }
+
+    @Test void listTimestampPreservesMessageTimeAtDatabasePrecision() {
+        Long roomId = chats.create("a", b, FOUND, 1L).id();
+        var message = new ChatMessage(roomId, a, "나노초 정밀도 테스트");
+        var originalTime = java.time.Instant.parse("2026-10-27T08:00:00.123456789Z");
+        ReflectionTestUtils.setField(message, "createdAt", originalTime);
+        messages.saveAndFlush(message);
+        var room = rooms.findById(roomId).orElseThrow();
+        room.recordMessage(message);
+        rooms.saveAndFlush(room);
+
+        var listed = chats.list("a", 0).getFirst();
+        assertThat(listed.lastMessageId()).isEqualTo(message.getId());
+        assertThat(listed.lastMessageAt()).isCloseTo(originalTime, within(1, ChronoUnit.MICROS));
+        assertThat(listed.lastMessageAt()).isEqualTo(chats.history(roomId, "a", null, 50).getFirst().createdAt());
     }
 }
