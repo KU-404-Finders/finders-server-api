@@ -10,6 +10,7 @@ import org.springframework.data.domain.PageRequest;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.context.ApplicationEventPublisher;
+import com.finders.common.enums.ChatPostType;
 
 @Service
 @RequiredArgsConstructor
@@ -19,16 +20,23 @@ public class ChatService {
     private final ChatMessageRepository messages;
     private final UserRepository users;
     private final ApplicationEventPublisher events;
+    private final ChatPostLookup posts;
 
-    public record RoomView(Long id, Long creatorId, Long recipientId, Instant createdAt) {
-        static RoomView of(ChatRoom room) {
-            return new RoomView(room.getId(), room.getCreatorId(), room.getRecipientId(), room.getCreatedAt());
+    public record RoomView(Long id, Long creatorId, Long recipientId, Instant createdAt,
+                           ChatPostType postType, Long postId, String postTitle, String roomName,
+                           Long lastMessageId, String lastMessage, Instant lastMessageAt, Long lastMessageSenderId) {
+        static RoomView of(ChatRoom room, String currentTitle) {
+            String title = currentTitle != null ? currentTitle : room.getPostTitle();
+            return new RoomView(room.getId(), room.getCreatorId(), room.getRecipientId(), room.getCreatedAt(),
+                    room.getPostType(), room.getPostId(), title, title != null ? title : "이전 채팅",
+                    room.getLastMessageId(), room.getLastMessage(), room.getLastMessageAt(), room.getLastMessageSenderId());
         }
     }
-    public record MessageView(Long id, Long roomId, Long senderId, String content, Instant createdAt, int unreadCount) {
+    public record MessageView(Long id, Long roomId, Long senderId, String content, Instant createdAt, int unreadCount,
+                              ChatPostType postType, Long postId) {
         static MessageView of(ChatMessage message, ChatRoom room) {
             return new MessageView(message.getId(), message.getRoomId(), message.getSenderId(),
-                    message.getContent(), message.getCreatedAt(), room.unreadCount(message));
+                    message.getContent(), message.getCreatedAt(), room.unreadCount(message), room.getPostType(), room.getPostId());
         }
     }
 
@@ -84,18 +92,27 @@ public class ChatService {
     }
 
     @Transactional
-    public RoomView create(String email, Long recipientId) {
+    public RoomView create(String email, Long recipientId, ChatPostType postType, Long postId) {
         Long userId = requireUser(email).getId();
         if (recipientId == null || recipientId.equals(userId) || !users.existsById(recipientId)) {
             throw new IllegalArgumentException("다른 회원의 유효한 ID가 필요합니다.");
         }
+        boolean legacy = postType == null && postId == null;
+        if (!legacy && (postType == null || postId == null))
+            throw new IllegalArgumentException("postType과 postId는 함께 전달해야 합니다.");
+        var post = legacy ? null : posts.require(postType, postId);
+        if (post != null && !post.ownerId().equals(userId) && !post.ownerId().equals(recipientId))
+            throw new IllegalArgumentException("게시물 작성자가 대화 참여자여야 합니다.");
         // Lock an existing shared row before lookup: even simultaneous A->B/B->A serialize.
         users.findByIdForChatCreation(Math.min(userId, recipientId))
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 회원입니다."));
-        var existing = rooms.findPairRoomIds(userId, recipientId, PageRequest.of(0, 1));
+        var existing = legacy
+                ? rooms.findLegacyPairRoomIds(userId, recipientId, PageRequest.of(0, 1))
+                : rooms.findPostPairRoomIds(userId, recipientId, postType, postId, PageRequest.of(0, 1));
         ChatRoom room;
         if (existing.isEmpty()) {
-            room = rooms.save(new ChatRoom(userId, recipientId));
+            room = rooms.save(legacy ? new ChatRoom(userId, recipientId)
+                    : new ChatRoom(userId, recipientId, postType, postId, post.title()));
             notifyBoth(room);
         } else {
             room = memberRoom(existing.getFirst(), userId, true);
@@ -103,7 +120,7 @@ public class ChatService {
             room.showFor(userId); // Reopening must not unhide the peer's list without a new message.
             events.publishEvent(new ChatRoomListChanged(room.getId(), List.of(email)));
         }
-        return RoomView.of(room);
+        return RoomView.of(room, post == null ? null : post.title());
     }
 
     @Transactional
@@ -123,8 +140,10 @@ public class ChatService {
     public List<RoomView> list(String email, int page) {
         if (page < 0) throw new IllegalArgumentException("page는 0 이상이어야 합니다.");
         Long userId = requireUser(email).getId();
-        return rooms.findVisibleRooms(userId, PageRequest.of(page, 50))
-                .stream().map(RoomView::of).toList();
+        var visible = rooms.findVisibleRooms(userId, PageRequest.of(page, 50)).getContent();
+        var titles = posts.titles(visible);
+        return visible.stream().map(room -> RoomView.of(room,
+                titles.get(new ChatPostLookup.Key(room.getPostType(), room.getPostId())))).toList();
     }
 
     public List<MessageView> history(Long roomId, String email, Long beforeId, int size) {
@@ -145,6 +164,7 @@ public class ChatService {
             throw new IllegalArgumentException("메시지는 공백이 아닌 1~2000자여야 합니다.");
         }
         var saved = messages.save(new ChatMessage(roomId, userId, content));
+        room.recordMessage(saved);
         room.showForBoth();
         notifyBoth(room);
         return MessageView.of(saved, room);

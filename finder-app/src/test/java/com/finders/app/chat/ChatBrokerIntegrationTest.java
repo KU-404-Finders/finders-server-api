@@ -73,7 +73,8 @@ class ChatBrokerIntegrationTest {
             await().atMost(5, TimeUnit.SECONDS).until(() ->
                     broker.getSubscriptionRegistry().findSubscriptions(lookupMessage).size() == 2);
             when(chats.send(1L, "alice", "hello")).thenReturn(
-                    new ChatService.MessageView(42L, 1L, 10L, "hello", Instant.parse("2026-01-01T00:00:00Z"), 1));
+                    new ChatService.MessageView(42L, 1L, 10L, "hello", Instant.parse("2026-01-01T00:00:00Z"), 1,
+                            com.finders.common.enums.ChatPostType.FOUND, 7L));
             when(chats.markRead(1L, "alice", 42L)).thenReturn(new ChatService.ReadReceipt(1L, 10L, 42L));
             var send = StompHeaderAccessor.create(StompCommand.SEND);
             send.setSessionId("alice");
@@ -91,7 +92,8 @@ class ChatBrokerIntegrationTest {
                     SimpMessageHeaderAccessor.getSessionId(second.getHeaders()))).containsExactlyInAnyOrder("alice", "bob");
             var json = new String((byte[]) first.getPayload(), StandardCharsets.UTF_8);
             if (reading) assertThat(json).contains("\"readerId\":10", "\"lastReadMessageId\":42");
-            else assertThat(json).contains("\"id\":42", "\"content\":\"hello\"", "\"unreadCount\":1");
+            else assertThat(json).contains("\"id\":42", "\"content\":\"hello\"", "\"unreadCount\":1",
+                    "\"postType\":\"FOUND\"", "\"postId\":7", "\"createdAt\":");
         }
     }
 

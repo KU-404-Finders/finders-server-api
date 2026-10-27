@@ -1,18 +1,61 @@
 # STOMP 실시간 채팅
 
 기존 회원 간 1:1 텍스트 채팅. 방 참여자는 생성자와 recipientId 두 명으로 고정됩니다.
-동일한 두 회원의 생성 요청은 기존 방을 재사용합니다(A→B/B→A 동일).
+동일한 게시물(`postType` + `postId`)과 동일한 두 회원의 생성 요청은 기존 방을 재사용합니다(A→B/B→A 동일).
+같은 상대라도 게시물이 다르면 별도 방입니다. 분실물/습득물 ID가 같아도 종류가 다르면 별도 방입니다.
 메시지별 미확인 인원 수(1 또는 0)와 참여자별 누적 읽음 위치를 지원합니다.
 개인별 방 숨김/재입장을 지원합니다. 그룹 채팅, 첨부파일, 영구 삭제, 분실물 게시글 연결은 이번 범위에 없습니다.
 
 ## REST (Authorization: Bearer ACCESS_TOKEN 필요)
 
-- POST /api/v1/chat/rooms — {"recipientId": 2}, data에 id/creatorId/recipientId/createdAt 반환
-- GET /api/v1/chat/rooms?page=0 — 본인 방, 페이지당 50개, ID 내림차순
+- POST /api/v1/chat/rooms — {"recipientId": 2, "postType": "FOUND", "postId": 10}
+  - recipientId는 필수인 상대 회원 ID이고 postId는 게시물 ID입니다.
+  - 게시물별 채팅은 postType/postId를 함께 보냅니다. 둘 중 하나만 보내면 400입니다.
+  - 구버전 Android의 {"recipientId": 2} 요청도 지원합니다. 이 요청은 게시물 없는 일반 방을 재사용하며 게시물별 구분은 할 수 없습니다.
+  - postType: FOUND=습득물, LOST=분실물. 실제 존재하는 게시물이며 작성자가 두 참여자 중 한 명이어야 합니다.
+  - 다른 참여자의 ID와 같은 게시물 정보로 요청하면 같은 방을 반환합니다. 자신과의 채팅은 불가합니다.
+- GET /api/v1/chat/rooms?page=0 — 본인 방, 페이지당 50개, 최신 활동(마지막 메시지/빈 방 생성) 내림차순
 - GET /api/v1/chat/rooms/{id}/messages?size=50&beforeId=100 — 최신순, size 1~100
   최초 요청은 beforeId 생략. 다음 요청은 직전 결과의 가장 작은 id 사용.
   없는 방/다른 사람의 방은 접근 금지입니다.
 - 공통 응답은 기존 ApiResponse 형식입니다.
+
+현재 Android 소스와 맞춘 호환 범위/변경 지점은 [Android 채팅 연동 확인](android-chat-compatibility.md)을 참고하세요.
+
+### 게시물별 방 목록과 Android 연동
+
+생성 응답의 data는 방 객체이며, 목록 응답의 data는 기존과 동일하게 방 객체 배열입니다.
+방 객체 예시(숫자와 시각은 예시):
+
+```json
+{
+  "id": 2,
+  "creatorId": 1,
+  "recipientId": 2,
+  "createdAt": "2026-10-24T08:00:00Z",
+  "postType": "FOUND",
+  "postId": 10,
+  "postTitle": "도서관에서 지갑을 주웠습니다",
+  "roomName": "도서관에서 지갑을 주웠습니다",
+  "lastMessageId": 7,
+  "lastMessage": "지갑 색상이 어떻게 되나요?",
+  "lastMessageAt": "2026-10-24T08:10:00Z",
+  "lastMessageSenderId": 1
+}
+```
+
+- 목록 제목에는 `roomName`, 대화 미리보기에는 `lastMessage`, 시각에는 `lastMessageAt`을 사용하세요.
+- `createdAt`은 방 생성 시각이고 `lastMessageAt`은 마지막 메시지 전송 시각입니다.
+  메시지가 없는 방의 lastMessageId/lastMessage/lastMessageAt/lastMessageSenderId는 null입니다.
+- 날짜는 UTC ISO-8601(`Z`)입니다. Android에서 기기 시간대로 변환해 표시하세요.
+- 게시물 상세에서 채팅 시작 시 그 게시물의 종류/ID와 작성자 회원 ID(recipientId)를 보냅니다.
+- `postTitle`과 `roomName`은 조회 시 현재 게시물 제목입니다. 삭제된 게시물은 생성 당시 제목을 유지하며,
+  이력은 계속 조회할 수 있습니다. 삭제된 게시물로 새 방 생성/생성 API 재입장은 거부됩니다.
+- `/user/queue/chat-rooms`의 ROOM_LIST_CHANGED를 받으면 목록을 재조회해 마지막 메시지·시각·순서를 갱신하세요.
+- 읽음/안읽음은 기존대로 메시지의 `unreadCount`와 읽음 토픽을 사용합니다.
+
+메시지 REST 이력 및 STOMP 수신에도 `postType`, `postId`를 포함합니다.
+`createdAt`은 해당 메시지 전송 시각이며 클라이언트가 보내지 않아도 서버가 기록합니다.
 
 ## WebSocket
 
@@ -25,7 +68,7 @@ URL 쿼리 파라미터로 JWT를 전달하지 마세요.
 - 구독: /topic/chat/rooms/{roomId}
 - 발행: /app/chat/rooms/{roomId}/messages
 - 본문: {"content":"안녕하세요"}
-- 수신: {"id":1,"roomId":1,"senderId":1,"content":"안녕하세요","createdAt":"...","unreadCount":1}
+- 수신: {"id":1,"roomId":1,"senderId":1,"content":"안녕하세요","createdAt":"...","unreadCount":1,"postType":"FOUND","postId":10}
 - 메시지 처리 오류: /user/queue/chat-errors 구독 (ApiResponse 실패 응답)
 - CONNECT/구독 권한 오류는 STOMP ERROR 및 연결 종료로 처리됩니다.
 - 발신자 ID/시간은 서버에서 결정합니다. 클라이언트가 지정하지 않습니다.
@@ -161,6 +204,26 @@ function markVisibleMessagesRead(lastVisibleMessageId) {
 
 ## 설정 / 배포
 
+### 기존 DB의 게시물별 채팅 전환 (필수)
+
+기존 `uk_chat_room_pair` 제약은 같은 두 사람이 다른 게시물에서도 방을 만드는 것을 막습니다.
+`ddl-auto: update`만으로는 이 옛 제약이 제거되지 않으므로 **기존 백엔드 종료 → 아래 SQL 실행 → 새 백엔드 시작** 순서로 배포합니다.
+기존 데이터가 있는 DB는 먼저 백업하세요. 저장소 루트에서 개발용 기본 Docker DB에 적용하는 명령:
+
+```bash
+docker exec -i finders-db psql -v ON_ERROR_STOP=1 -U postgres -d finders_db < deploy/sql/20261024-post-chat.sql
+./gradlew :finder-app:bootRun
+```
+
+운영은 해당 운영 DB 접속 정보로 같은 SQL을 적용하세요. 이 파일은 PostgreSQL용이며 코드 변경만으로 자동 실행되지 않습니다.
+새 DB에 chat_rooms/chat_messages가 아직 없다면 새 코드의 `ddl-auto: update`로 처음 생성하면 됩니다.
+SQL은 게시물/마지막 메시지 열과 새 고유 제약/정렬 인덱스를 추가하고 기존 방의 마지막 메시지를 채웁니다.
+대화나 읽음 커서는 삭제/변경하지 않습니다. 다시 실행해도 데이터 삭제 없이 적용됩니다.
+
+이전 방에는 게시물 정보가 없으므로 postType/postId/postTitle은 null, roomName은 `이전 채팅`입니다.
+작성 게시물을 추측해 연결하지 않으며 기존 방과 메시지를 보존합니다. 새 게시물별 방은 별도로 생성됩니다.
+기존 방에 게시물을 연결하려면 별도 데이터 매핑이 필요합니다.
+
 CHAT_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:5173
 실제 웹 Origin(스킴+호스트+포트)을 쉼표로 설정하세요. 기본은 위 개발 Origin만 허용합니다.
 이 설정은 WebSocket Origin 검사이며 REST의 CORS 설정을 대신하지 않습니다.
@@ -204,8 +267,8 @@ location /ws/chat {
 
 - `DELETE /api/v1/chat/rooms/{roomId}/membership` (Bearer JWT): 요청자 목록에서만 숨깁니다.
   반복 호출해도 대화는 삭제되지 않으며 상대 목록은 유지됩니다.
-- 기존 방 생성 API에 같은 `recipientId`를 보내면 기존 방 ID를 반환하고 요청자만 재입장합니다.
-  A→B, B→A는 동일한 방입니다. 두 사용자가 동시에 생성해도 사용자 행 잠금과 DB 고유 제약으로 방 생성을 보호합니다.
+- 방 생성 API에 같은 `recipientId`, `postType`, `postId`를 보내면 기존 방 ID를 반환하고 요청자만 재입장합니다.
+  같은 게시물의 A→B, B→A는 동일한 방입니다. 두 사용자가 동시에 생성해도 사용자 행 잠금과 DB 고유 제약으로 방 생성을 보호합니다.
 - 메시지를 보내면 양쪽 목록에 방을 다시 표시합니다. 기존 대화와 읽음 커서는 보존되므로 새 메시지는 상대에게 `unreadCount: 1`입니다.
 - 나가기는 차단/권한 박탈이 아닙니다. 참여자는 숨긴 방의 이력 조회가 가능합니다.
 
@@ -227,12 +290,8 @@ Android에서는 STOMP CONNECT 성공 후 `/user/queue/chat-rooms`를 구독하�
 읽음 전송을 중단하되 개인 목록 큐 구독은 유지합니다. 재진입 시 방 토픽을 다시 구독하고 이력/읽음 상태를 조회합니다.
 재연결 및 앱 복귀 시에도 목록을 다시 조회하세요. 오프라인 이벤트는 보관되지 않습니다.
 
-배포 시 이전 앱 프로세스를 종료한 뒤 새 버전을 실행하세요. 기본 `ddl-auto: update`에서는
-`chat_rooms`에 `creator_hidden_at`, `recipient_hidden_at`, `participant_low_id`, `participant_high_id`
-및 `uk_chat_room_pair` 고유 제약이 추가됩니다. 운영 DB는 백업 후 스키마 변경을 확인하세요.
-`ddl-auto: validate/none` 환경에서는 같은 변경을 별도 DB 마이그레이션으로 적용해야 합니다.
-기존 행의 신규 열은 NULL을 유지합니다. 이미 존재하는 중복 방은 대화 유실 방지를 위해 자동 삭제/병합하지 않습니다.
-이후 생성 요청은 해당 두 사람의 가장 오래된 방을 재사용합니다. 기존 중복 방 정리는 별도 데이터 이관이 필요합니다.
+배포는 위의 게시물별 채팅 전환 SQL 절차를 따릅니다. 새 고유 제약은 `uk_chat_room_post_pair`입니다.
+이전 중복 방은 대화 보존을 위해 자동 삭제/병합하지 않으며 게시물 없는 이전 방을 새 게시물 방으로 재사용하지 않습니다.
 
 검증 순서: A/B 방 생성 → B 나가기 → A 목록 유지/B 목록 제외 → A 새 메시지 → B 목록 이벤트와 방 복원 →
 B 이력에서 새 메시지 unreadCount=1 → B 읽음 전송 → A 읽음 이벤트 확인 → 양쪽 재생성 요청의 방 ID 동일 확인.
@@ -246,8 +305,12 @@ B 이력에서 새 메시지 unreadCount=1 → B 읽음 전송 → A 읽음 이�
 실제 JPA 저장·재조회·동시 읽음 갱신을 검증합니다. 개발 DB를 수정하지 않습니다.
 실제 PostgreSQL 및 외부 프록시 연결은 아래 절차로 확인하세요.
 
-회원 A/B/C로 로그인 → A가 B를 대상으로 방 생성 → A/B 양쪽 STOMP 구독 → A 발행 →
+회원 A/B/C로 로그인 → B가 작성한 게시물의 종류/ID로 A가 B 대상 방 생성 → A/B 양쪽 STOMP 구독 → A 발행 →
 두 브라우저 동일 id 수신 → 새로고침 후 REST 이력 확인.
 C의 해당 방 REST 조회/SEND/SUBSCRIBE는 거절돼야 합니다.
 Refresh JWT, 만료 JWT, 토큰 없는 CONNECT와 /topic으로의 직접 SEND도 거절돼야 합니다.
 Swagger는 REST만 다루므로 STOMP는 위 클라이언트로 테스트하세요.
+
+게시물 P1/P2로 각각 방 생성 → 방 ID가 다름 → 같은 P1으로 A/B 역방향 요청 → 기존 P1 방 ID 재사용 →
+P1에 메시지 전송 → 목록 맨 위에 P1 방/제목/마지막 내용/시각 확인 → 이력과 STOMP의 postId/postType 확인.
+FOUND 10과 LOST 10도 별도 방이어야 합니다. 없는 게시물/작성자가 아닌 두 사람의 생성 요청은 거부돼야 합니다.

@@ -15,7 +15,7 @@ class ChatServiceTest {
     private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
     private final UserRepository users = mock(UserRepository.class);
     private final ChatService service = new ChatService(rooms, messages, users,
-            mock(org.springframework.context.ApplicationEventPublisher.class));
+            mock(org.springframework.context.ApplicationEventPublisher.class), mock(ChatPostLookup.class));
 
     private void user(long id) {
         User user = mock(User.class);
@@ -58,7 +58,8 @@ class ChatServiceTest {
 
     @Test void rejectsSelfChat() {
         user(10);
-        assertThatThrownBy(() -> service.create("alice", 10L)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.create("alice", 10L, com.finders.common.enums.ChatPostType.FOUND, 1L))
+                .isInstanceOf(IllegalArgumentException.class);
         verify(rooms, never()).save(any());
     }
 
