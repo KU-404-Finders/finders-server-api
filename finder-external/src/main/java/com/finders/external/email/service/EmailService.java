@@ -9,24 +9,20 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
-import java.util.Random;
+import java.security.SecureRandom;
 
 @Service
 @RequiredArgsConstructor
 public class EmailService {
 
     private final JavaMailSender mailSender;
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     /**
      * 6자리의 숫자 난수 생성
      */
     public String generateAuthCode() {
-        Random random = new Random();
-        StringBuilder code = new StringBuilder();
-        for (int i = 0; i < 6; i++) {
-            code.append(random.nextInt(10));
-        }
-        return code.toString();
+        return "%06d".formatted(SECURE_RANDOM.nextInt(1_000_000));
     }
 
     /**
@@ -87,6 +83,52 @@ public class EmailService {
                             "[원인메시지: " + safeMessage(e) + "]",
                     e
             );
+        }
+    }
+
+    public void sendPasswordResetCode(String toAddress, String authCode) {
+        MimeMessage message = mailSender.createMimeMessage();
+
+        try {
+            MimeMessageHelper helper =
+                    new MimeMessageHelper(message, true, "UTF-8");
+
+            helper.setTo(toAddress);
+            helper.setSubject("[찾을건대] 비밀번호 재설정 인증번호");
+
+            String content = """
+                <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+                    <h2>비밀번호 재설정 안내</h2>
+                    <p>아래 인증번호를 앱에 입력해 주세요.</p>
+                    <div style="font-size: 32px; font-weight: bold; letter-spacing: 6px;">
+                        %s
+                    </div>
+                    <p>인증번호는 5분간 유효합니다.</p>
+                    <p>본인이 요청하지 않았다면 이 메일을 무시해 주세요.</p>
+                </div>
+                """.formatted(authCode);
+
+            helper.setText(content, true);
+            mailSender.send(message);
+        } catch (MessagingException | MailException e) {
+            throw new EmailDeliveryException(
+                    "비밀번호 재설정 이메일 발송에 실패했습니다.",
+                    e
+            );
+        }
+    }
+
+    public void sendPasswordResetCompleted(String toAddress) {
+        try {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, false, "UTF-8");
+            helper.setTo(toAddress);
+            helper.setSubject("[찾을건대] 비밀번호 변경 완료 안내");
+            helper.setText("비밀번호가 변경되었습니다. 새 비밀번호로 다시 로그인해 주세요.\n"
+                    + "본인이 변경하지 않았다면 즉시 비밀번호를 다시 재설정하고 학교 이메일 계정의 보안을 확인해 주세요.");
+            mailSender.send(message);
+        } catch (MessagingException | MailException exception) {
+            throw new EmailDeliveryException("비밀번호 변경 안내 이메일 발송에 실패했습니다.", exception);
         }
     }
 
