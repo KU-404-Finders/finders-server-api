@@ -68,7 +68,7 @@ def test_brand_particles_merge_without_mutating_raw_entities():
     entities = [entity_at(source, value, "brand") for value in ["로지텍", "로지텍의", "로지텍에서는"]]
     original = deepcopy(entities)
     audit = normalize_tags_with_audit(entities, ParticleMecabFixture(), source)
-    assert audit["normalized_tags"] == [{"attribute": "brand", "value": "로지텍"}]
+    assert audit["normalized_tags"] == [{"attribute": "brand", "value": "로지텍", "confidence": 0.9}]
     assert audit["merges"] == [{"attribute": "brand", "value": "로지텍", "entity_indexes": [0, 1, 2]}]
     assert entities == original
 
@@ -111,7 +111,8 @@ def test_campus_rooms_are_excluded_in_event_context():
     for room in ["공C352", "신공1210", "종강102", "공A1510", "공A1210", "공A1321"]:
         source = f"{room}에서 로지텍 마우스를 잃어버렸습니다."
         audit = normalize_tags_with_audit([entity_at(source, room)], MecabFixture(), source)
-        assert audit["normalized_tags"] == []
+        # The room never becomes a physical attribute; a resolved building+room may appear only as place_room (v4).
+        assert [tag for tag in audit["normalized_tags"] if tag["attribute"] != "place_room"] == []
         assert audit["dropped"][0]["reason"] == "campus_place_context"
 
 
