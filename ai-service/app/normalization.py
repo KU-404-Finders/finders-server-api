@@ -141,10 +141,35 @@ def normalize_tags_with_audit(entities, mecab, source_text=None):
         if tag[1] != base(entity["text"]).replace(" ", ""):
             changes.append({"entity_index": index, "from": entity["text"],
                             "attribute": tag[0], "to": tag[1], "reason": "canonical_value"})
-    tags = [{"attribute": label, "value": value} for label, value in sorted(sources)]
+    tags = []
+    for label, value in sorted(sources):
+        tag = {"attribute": label, "value": value}
+        confidences = [entities[i]["confidence"] for i in sources[(label, value)]
+                       if isinstance(entities[i].get("confidence"), (int, float))]
+        if confidences:
+            tag["confidence"] = float(max(confidences))
+        tags.append(tag)
     merges = [{"attribute": label, "value": value, "entity_indexes": sources[(label, value)]}
               for label, value in sorted(sources) if len(sources[(label, value)]) > 1]
+    tags.extend(place_room_tags(places))
     return {"normalized_tags": tags, "dropped": dropped, "merges": merges, "changes": changes}
+
+
+def place_room_tags(places):
+    """Event places with both a resolved building and a room become `place_room` tags (v4).
+
+    A building alone is already covered by the location score, so it is not emitted;
+    printed/product/affiliation mentions ("공C352 로고") are not where the item was.
+    """
+    values = {}
+    for mention in places or []:
+        if mention.get("role") != "event" or not mention.get("canonical_building") or not mention.get("room"):
+            continue
+        room = f"{mention.get('wing') or ''}{mention['room']}".upper()
+        value = f"{mention['canonical_building']}:{room}"
+        confidence = float(mention.get("confidence", 1.0))
+        values[value] = max(values.get(value, 0.0), confidence)
+    return [{"attribute": "place_room", "value": value, "confidence": values[value]} for value in sorted(values)]
 
 
 def normalize_tags(entities, mecab, source_text=None):

@@ -6,7 +6,9 @@ import java.util.Set;
 /** GLiNER entities stay auditable; only cleaned attribute/value pairs participate in matching. */
 public record TextAttributesResult(String model, String revision, String schemaVersion,
         String normalizationVersion, String inputVersion, List<Entity> rawEntities, List<Tag> normalizedTags) {
-    public static final Set<String> ATTRIBUTES = Set.of("object", "brand", "model", "color", "material",
+    public static final String PLACE_ROOM = "place_room";
+    /** Physical attributes plus the campus "building:room" tag that the normalizer emits for event places. */
+    public static final Set<String> ATTRIBUTES = Set.of(PLACE_ROOM, "object", "brand", "model", "color", "material",
             "marking", "shape", "damage", "part", "count", "connectivity", "function", "contents");
     public TextAttributesResult {
         for (String metadata : new String[]{model, revision, schemaVersion, normalizationVersion, inputVersion}) {
@@ -26,11 +28,15 @@ public record TextAttributesResult(String model, String revision, String schemaV
                 throw new IllegalArgumentException("Invalid raw entity");
         }
     }
-    public record Tag(String attribute, String value) {
+    /** {@code confidence} is the extraction confidence behind the tag; null for pre-v4 data. */
+    public record Tag(String attribute, String value, Double confidence) {
         public Tag {
             if (!ATTRIBUTES.contains(attribute == null ? "" : attribute) || value == null || value.isBlank()
                     || value.length() > 2000 || !value.equals(value.strip()))
                 throw new IllegalArgumentException("Invalid normalized tag");
+            if (confidence != null && (!Double.isFinite(confidence) || confidence < 0 || confidence > 1))
+                throw new IllegalArgumentException("Invalid tag confidence");
         }
+        public Tag(String attribute, String value) { this(attribute, value, null); }
     }
 }

@@ -15,7 +15,7 @@ public class AiProperties {
     private String textModel = "fastino/gliner2-multi-v1";
     private String textRevision = "ce747d79a8e362d3dee0b0b26d1201f7f1a8615a";
     private String textSchemaVersion = "physical-attributes-v1";
-    private String textNormalizationVersion = "gliner-campus-v3";
+    private String textNormalizationVersion = "gliner-campus-v4";
     private String textInputVersion = "title-newline-content-v1";
     private String imageModel = "facebook/dinov2-base";
     private String imageRevision = "f9e44c814b77203eaa57a6bdbbd535f21ede1415";

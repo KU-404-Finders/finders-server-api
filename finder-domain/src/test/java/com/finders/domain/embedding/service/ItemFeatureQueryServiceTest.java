@@ -37,7 +37,7 @@ class ItemFeatureQueryServiceTest {
         assertThat(lost).isEmpty();
         assertThat(found).isEmpty();
         assertThat(score.weightsCase()).isEqualTo(MatchWeightsCase.LOCATION_ONLY);
-        assertThat(score.totalScore()).isEqualTo(0.72);
+        assertThat(score.totalScore()).isCloseTo(0.72 * 0.40, org.assertj.core.api.Assertions.within(1e-12)); // location-only posts keep 40% of the weight
         assertThat(score.textScore()).isNull();
         assertThat(score.imageScore()).isNull();
         // No SQL access means item_search_documents need not exist when features are disabled.

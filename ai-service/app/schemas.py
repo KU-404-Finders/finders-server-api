@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
 
@@ -26,6 +26,9 @@ class RawEntity(BaseModel):
 class NormalizedTag(BaseModel):
     attribute: str
     value: str
+    # Highest GLiNER span confidence among the entities merged into this tag (dictionary confidence for
+    # place_room). Spring only grants the identifying-attribute bonus when both sides are confident.
+    confidence: Optional[float] = Field(default=None, ge=0, le=1, allow_inf_nan=False)
 
 
 class TextAttributeResult(BaseModel):

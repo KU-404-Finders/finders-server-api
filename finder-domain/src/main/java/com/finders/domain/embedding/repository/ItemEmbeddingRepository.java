@@ -208,14 +208,18 @@ public class ItemEmbeddingRepository {
                     && expectedImage.equals(imagePipeline) && rs.getLong("image_feature_generation") == generation
                     && java.util.Objects.equals(rs.getString("image_source_hash"), rs.getString("image_feature_hash"));
             Set<TextTag> tags = Set.of();
+            Map<TextTag, Double> confidence = new java.util.HashMap<>();
             if (textReady) {
                 var stored = json.readValue(rs.getString("normalized_tags"), new TypeReference<java.util.List<TextAttributesResult.Tag>>() {});
                 tags = stored.stream().map(t -> new TextTag(t.attribute(), t.value())).collect(Collectors.toUnmodifiableSet());
+                for (var t : stored) {
+                    if (t.confidence() != null) confidence.merge(new TextTag(t.attribute(), t.value()), t.confidence(), Math::max);
+                }
             }
             String vector = rs.getString("image_embedding");
             return Map.entry(rs.getLong("item_id"), new FeatureSnapshot(tags,
                     imageReady && vector != null ? parseVector(vector) : null,
-                    textReady && !tags.isEmpty(), imageReady && vector != null, generation, textPipeline, imagePipeline));
+                    textReady && !tags.isEmpty(), imageReady && vector != null, generation, textPipeline, imagePipeline, confidence));
         }).list();
         Map<Long, FeatureSnapshot> result = new LinkedHashMap<>();
         rows.forEach(row -> result.put(row.getKey(), row.getValue()));
