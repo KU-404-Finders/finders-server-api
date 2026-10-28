@@ -7,12 +7,14 @@
 > **OpenAPI JSON:** `http://{host}:8080/v3/api-docs`  
 > **최종 갱신:** 서버 코드 기준 (Spring Boot 3, Java 21)
 
+> **2026-10-28 비밀번호 재설정 추가:** 신규 API와 Android 작업은 [비밀번호 재설정 연동 명세](android-password-reset.md)를 기준으로 확인합니다. 기존 항목 전체를 이번 작업에서 재검증한 것은 아닙니다.
+
 ---
 
 ## 목차
 
 1. [서비스 개요](#1-서비스-개요)
-2. [API 목록 (29개)](#2-api-목록-29개)
+2. [API 목록 (32개)](#2-api-목록-32개)
 3. [공통 사항](#3-공통-사항)
 4. [인증·회원 (Auth / User)](#4-인증회원-auth--user)
 5. [습득물 (Found Item)](#5-습득물-found-item)
@@ -41,7 +43,7 @@
 
 ---
 
-## 2. API 목록 (29개)
+## 2. API 목록 (32개)
 
 | # | Method | Path | 인증 | 설명 |
 |---|--------|------|:----:|------|
@@ -74,6 +76,9 @@
 | 27 | POST | `/api/v1/lost-items/{lostItemId}/comments` | O | 분실물 댓글 작성 |
 | 28 | PATCH | `/api/v1/lost-items/{lostItemId}/comments/{commentId}` | O | 분실물 댓글 수정 |
 | 29 | DELETE | `/api/v1/lost-items/{lostItemId}/comments/{commentId}` | O | 분실물 댓글 삭제 |
+| 30 | POST | `/api/v1/auth/password-reset/request` | X | 재설정 인증번호 발송 접수 |
+| 31 | POST | `/api/v1/auth/password-reset/verify` | X | 인증번호 검증 및 일회용 resetToken 발급 |
+| 32 | POST | `/api/v1/auth/password-reset/confirm` | X | 새 비밀번호 확정 및 기존 Refresh Token 폐기 |
 
 **인증 범례:** O = JWT Access Token 필수, X = 불필요
 

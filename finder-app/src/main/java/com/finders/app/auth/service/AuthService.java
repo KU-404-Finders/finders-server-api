@@ -68,8 +68,10 @@ public class AuthService {
         String newAccessToken = jwtProvider.createAccessToken(email);
         String newRefreshToken = jwtProvider.createRefreshToken(email);
 
-        // RTR: 재발급 시 새로운 Refresh Token으로 교체
-        redisService.setValues(redisKey, newRefreshToken, Duration.ofDays(14));
+        // 비밀번호 재설정/로그아웃이 토큰을 삭제한 뒤 재발급이 되살리는 경합을 방지한다.
+        if (!redisService.replaceIfMatches(redisKey, refreshToken, newRefreshToken, Duration.ofDays(14))) {
+            throw new IllegalArgumentException("리프레시 토큰이 만료되었거나 유효하지 않습니다.");
+        }
 
         return new LoginResponse(newAccessToken, newRefreshToken);
     }

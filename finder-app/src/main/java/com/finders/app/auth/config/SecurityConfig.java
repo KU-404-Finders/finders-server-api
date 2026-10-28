@@ -43,6 +43,10 @@ public class SecurityConfig {
                                 "/swagger-ui.html"
                         ).permitAll()
                         .requestMatchers("/api/v1/auth/email/**").permitAll()
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/v1/auth/password-reset/request",
+                                "/api/v1/auth/password-reset/verify",
+                                "/api/v1/auth/password-reset/confirm").permitAll()
                         .requestMatchers("/api/v1/auth/join").permitAll()
                         .requestMatchers("/api/v1/auth/login").permitAll()
                         .requestMatchers("/api/v1/auth/reissue").permitAll()
