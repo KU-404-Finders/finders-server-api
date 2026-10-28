@@ -151,3 +151,36 @@ def test_standalone_floor_requires_locative_context_not_printed_feature():
     for source, value in [("3층이라고 적힌 노트입니다.", "3층"),
                           ("352호라는 문구가 있는 파우치입니다.", "352호")]:
         assert clean_entity(entity_at(source, value), MecabFixture(), source) == (("model", value), None)
+
+
+def test_place_room_tags_require_event_role_building_and_room():
+    from app.campus_places import detect_places
+    from app.normalization import place_room_tags
+    both = detect_places("신공학관 1010호에서 검정 지갑을 잃어버렸어요.")
+    assert place_room_tags(both) == [{"attribute": "place_room", "value": "신공학관:1010", "confidence": 1.0}]
+    wing = detect_places("공A1510에서 마우스를 주웠습니다.")
+    assert place_room_tags(wing) == [{"attribute": "place_room", "value": "공학관:A1510", "confidence": 1.0}]
+    building_only = detect_places("공학관에서 마우스를 주웠습니다.")
+    assert place_room_tags(building_only) == []
+    printed = detect_places("'신공1010'이라고 적힌 스티커가 있는 지갑입니다.")
+    assert place_room_tags(printed) == []
+    assert place_room_tags(None) == []
+
+
+def test_normalized_tags_append_place_room_after_attribute_tags():
+    source = "신공학관 1010호에서 검정 지갑을 잃어버렸어요."
+    entities = [entity_at(source, "검정", "color"), entity_at(source, "지갑", "object")]
+    tags = normalize_tags(entities, MecabFixture(), source_text=source)
+    assert tags == [{"attribute": "color", "value": "black", "confidence": 0.9},
+                    {"attribute": "object", "value": "지갑", "confidence": 0.9},
+                    {"attribute": "place_room", "value": "신공학관:1010", "confidence": 1.0}]
+
+
+def test_tag_confidence_is_max_of_merged_entities_and_absent_without_source_confidence():
+    source = "로지텍 로지텍의 파란색 마우스"
+    strong = entity_at(source, "로지텍", "brand", occurrence=0); strong["confidence"] = 0.95
+    weak = entity_at(source, "로지텍의", "brand"); weak["confidence"] = 0.55
+    tags = normalize_tags([strong, weak], ParticleMecabFixture(), source_text=source)
+    assert tags == [{"attribute": "brand", "value": "로지텍", "confidence": 0.95}]
+    bare = [{"label": "color", "text": "파란색"}]
+    assert normalize_tags(bare, ParticleMecabFixture()) == [{"attribute": "color", "value": "blue"}]

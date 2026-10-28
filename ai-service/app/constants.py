@@ -1,7 +1,7 @@
 TEXT_MODEL = "fastino/gliner2-multi-v1"
 TEXT_REVISION = "ce747d79a8e362d3dee0b0b26d1201f7f1a8615a"
 SCHEMA_VERSION = "physical-attributes-v1"
-NORMALIZATION_VERSION = "gliner-campus-v3"
+NORMALIZATION_VERSION = "gliner-campus-v4"
 INPUT_VERSION = "title-newline-content-v1"
 TEXT_THRESHOLD = 0.5
 LABEL_MAP = {

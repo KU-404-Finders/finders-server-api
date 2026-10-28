@@ -71,7 +71,8 @@ class ItemMatchCalculatorTest {
         assertThat(matches).hasSize(10);
         assertThat(matches.getFirst().getLostItem().getId()).isEqualTo(11L);
         assertThat(matches.getFirst().getLocationScore()).isEqualTo(0.8);
-        assertThat(matches.getFirst().getTotalScore()).isCloseTo(0.84, org.assertj.core.api.Assertions.within(1e-12));
+        // location 0.8 × 0.40 + text (object match 1.0 × confidence 0.5) × 0.30 = 0.47; no category on mocks
+        assertThat(matches.getFirst().getTotalScore()).isCloseTo(0.47, org.assertj.core.api.Assertions.within(1e-12));
         assertThat(matches.getFirst().getWeightsCase()).isEqualTo(MatchWeightsCase.LOCATION_TEXT);
         assertThat(matches).noneMatch(match -> match.getLostItem().getId() == 12L);
         verify(features).loadFeatures(ItemType.LOST, candidates.stream().map(LostItem::getId).toList());
@@ -125,7 +126,7 @@ class ItemMatchCalculatorTest {
 
         assertThat(matches).extracting(match -> match.getFoundItem().getId()).containsExactly(2L, 1L);
         assertThat(matches).allSatisfy(match -> {
-            assertThat(match.getTotalScore()).isEqualTo(0.7);
+            assertThat(match.getTotalScore()).isCloseTo(0.28, org.assertj.core.api.Assertions.within(1e-12)); // 0.7 × 0.40, no text/image
             assertThat(match.getTextScore()).isNull();
             assertThat(match.getImageScore()).isNull();
             assertThat(match.getWeightsCase()).isEqualTo(MatchWeightsCase.LOCATION_ONLY);

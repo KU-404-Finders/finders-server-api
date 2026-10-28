@@ -11,7 +11,7 @@ embeddings. Inference runs locally; Spring manages database storage.
 | Text revision | `ce747d79a8e362d3dee0b0b26d1201f7f1a8615a` |
 | Text extraction | Korean 13-label span schema, threshold `0.5`, whitespace splitter, overlapping spans allowed |
 | Schema | `physical-attributes-v1` |
-| Normalization | `gliner-campus-v3` |
+| Normalization | `gliner-campus-v4` |
 | Input | `title-newline-content-v1` |
 | Image model | `facebook/dinov2-base` |
 | Image revision | `f9e44c814b77203eaa57a6bdbbd535f21ede1415` |
@@ -40,11 +40,11 @@ The following response illustrates the shape, not a promised model prediction:
   "model":"fastino/gliner2-multi-v1",
   "revision":"ce747d79a8e362d3dee0b0b26d1201f7f1a8615a",
   "schema_version":"physical-attributes-v1",
-  "normalization_version":"gliner-campus-v3",
+  "normalization_version":"gliner-campus-v4",
   "input_version":"title-newline-content-v1",
   "results":[{
     "raw_entities":[{"label":"color","text":"검정","start":0,"end":2,"confidence":0.9}],
-    "normalized_tags":[{"attribute":"color","value":"black"}]
+    "normalized_tags":[{"attribute":"color","value":"black","confidence":0.9}]
   }]
 }
 ```
@@ -80,7 +80,11 @@ The normalizer receives exact source text/spans and excludes event-place spans
 from physical comparison tags. A place printed on an item (`신공1010이라고 적힌
 스티커`) and product models such as `G304` remain eligible. Rules preserve source
 posts, raw entities, and user-selected map locations; place tags do not enter
-Jaccard. `detect_places()` and `normalize_tags_with_audit()` expose offline
+Jaccard. Since `gliner-campus-v4`, an event place that resolves to both a building and a room
+is additionally emitted as a `place_room` tag (`{"attribute":"place_room","value":"신공학관:1010","confidence":1.0}`);
+Spring treats a shared `place_room` as strong text evidence and excludes it from attribute overlap.
+A building without a room is not emitted because the location score already covers it.
+`detect_places()` and `normalize_tags_with_audit()` expose offline
 diagnostics. Rule confidence indicates provenance strength, not probability.
 
 Changing the dictionary or these rules requires a new normalization version in

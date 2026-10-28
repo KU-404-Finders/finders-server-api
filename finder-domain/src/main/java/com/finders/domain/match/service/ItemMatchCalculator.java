@@ -68,7 +68,7 @@ public class ItemMatchCalculator {
         return candidates.stream()
                 .map(candidate -> new ScoredCandidate<>(candidate, multimodalMatchScorer.score(
                         locationMatchService.calculateTotalLocationMatchScore(candidate, foundItem),
-                        source, features.get(candidate.getId()))))
+                        source, features.get(candidate.getId()), foundItem.getKind(), candidate.getKind())))
                 .filter(candidate -> candidate.score().locationScore() > 0.0)
                 .sorted(scoreOrder(candidate -> candidate.item().getCreatedAt()))
                 .limit(limit)
@@ -93,7 +93,7 @@ public class ItemMatchCalculator {
         return candidates.stream()
                 .map(candidate -> new ScoredCandidate<>(candidate, multimodalMatchScorer.score(
                         locationMatchService.calculateTotalLocationMatchScore(lostItem, candidate),
-                        source, features.get(candidate.getId()))))
+                        source, features.get(candidate.getId()), lostItem.getKind(), candidate.getKind())))
                 .filter(candidate -> candidate.score().locationScore() > 0.0)
                 .sorted(scoreOrder(candidate -> candidate.item().getCreatedAt()))
                 .limit(limit)
