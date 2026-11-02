@@ -40,6 +40,7 @@ import java.util.List;
 public class LostItemController {
 
     private final LostItemService lostItemService;
+    private final com.finders.domain.block.PostVisibilityService visibility;
 
     @Operation(
             summary = "분실물 목록 조회",
@@ -60,8 +61,11 @@ public class LostItemController {
             )
     })
     @GetMapping
-    public ResponseEntity<ApiResponse<List<LostItemSummaryResponse>>> listSearching() {
+    public ResponseEntity<ApiResponse<List<LostItemSummaryResponse>>> listSearching(java.security.Principal principal) {
         List<LostItemSummaryResponse> responses = lostItemService.listSearching();
+        var hidden = visibility.hiddenLostIds(principal == null ? null : principal.getName(),
+                responses.stream().map(LostItemSummaryResponse::getId).toList());
+        responses = responses.stream().filter(p -> !hidden.contains(p.getId())).toList();
         return ResponseEntity.ok(ApiResponse.success(responses, "분실물 목록 조회 성공"));
     }
 
@@ -87,8 +91,9 @@ public class LostItemController {
             )
     })
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<LostItemResponse>> getById(@PathVariable Long id) {
+    public ResponseEntity<ApiResponse<LostItemResponse>> getById(@PathVariable Long id, java.security.Principal principal) {
         LostItemResponse response = lostItemService.getById(id);
+        visibility.requireVisibleAuthor(principal == null ? null : principal.getName(), response.getUserId());
         return ResponseEntity.ok(ApiResponse.success(response, "분실물 상세 조회 성공"));
     }
 

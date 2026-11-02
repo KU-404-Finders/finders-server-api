@@ -13,6 +13,9 @@ import java.util.Optional;
 
 public interface FoundItemRepository extends JpaRepository<FoundItem, Long> {
 
+    @Query("select p.id from FoundItem p where p.id in :ids and p.user.id in :authors")
+    List<Long> findHiddenPostIds(@Param("ids") List<Long> ids, @Param("authors") List<Long> authors);
+
     long countByUser_Id(Long userId);
 
     List<FoundItem> findByItemStatusOrderByCreatedAtDesc(ItemStatus itemStatus);

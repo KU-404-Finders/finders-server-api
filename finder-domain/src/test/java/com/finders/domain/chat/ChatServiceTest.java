@@ -15,7 +15,8 @@ class ChatServiceTest {
     private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
     private final UserRepository users = mock(UserRepository.class);
     private final ChatService service = new ChatService(rooms, messages, users,
-            mock(org.springframework.context.ApplicationEventPublisher.class), mock(ChatPostLookup.class));
+            mock(org.springframework.context.ApplicationEventPublisher.class), mock(ChatPostLookup.class),
+            mock(com.finders.domain.block.UserBlockService.class));
 
     private void user(long id) {
         User user = mock(User.class);

@@ -39,7 +39,7 @@ class ChatRoomLifecycleTest {
         @Bean LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource source) {
             var factory = new LocalContainerEntityManagerFactoryBean();
             factory.setDataSource(source);
-            factory.setPackagesToScan("com.finders.domain.chat", "com.finders.domain.user.domain");
+            factory.setPackagesToScan("com.finders.domain.chat", "com.finders.domain.user.domain", "com.finders.domain.block");
             factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
             factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "create-drop"));
             return factory;
@@ -48,6 +48,9 @@ class ChatRoomLifecycleTest {
             return new JpaTransactionManager(factory);
         }
         @Bean ChatPostLookup chatPostLookup() { return mock(ChatPostLookup.class); }
+        @Bean com.finders.domain.block.UserBlockService userBlockService() {
+            return mock(com.finders.domain.block.UserBlockService.class);
+        }
     }
     @Autowired ChatService chats;
     @Autowired ChatRoomRepository rooms;
