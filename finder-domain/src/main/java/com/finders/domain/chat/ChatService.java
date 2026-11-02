@@ -21,6 +21,7 @@ public class ChatService {
     private final UserRepository users;
     private final ApplicationEventPublisher events;
     private final ChatPostLookup posts;
+    private final com.finders.domain.block.UserBlockService blocks;
 
     public record RoomView(Long id, Long creatorId, Long recipientId, Instant createdAt,
                            ChatPostType postType, Long postId, String postTitle, String roomName,
@@ -56,7 +57,8 @@ public class ChatService {
 
     public Long requireMember(Long roomId, String email) {
         Long userId = requireUser(email).getId();
-        memberRoom(roomId, userId, false);
+        var room = memberRoom(roomId, userId, false);
+        blocks.requireCommunicationAllowed(room.getCreatorId(), room.getRecipientId());
         return userId;
     }
 
@@ -97,6 +99,7 @@ public class ChatService {
         if (recipientId == null || recipientId.equals(userId) || !users.existsById(recipientId)) {
             throw new IllegalArgumentException("다른 회원의 유효한 ID가 필요합니다.");
         }
+        blocks.requireCommunicationAllowed(userId, recipientId);
         boolean legacy = postType == null && postId == null;
         if (!legacy && (postType == null || postId == null))
             throw new IllegalArgumentException("postType과 postId는 함께 전달해야 합니다.");
@@ -160,6 +163,7 @@ public class ChatService {
     public MessageView send(Long roomId, String email, String content) {
         Long userId = requireUser(email).getId();
         ChatRoom room = memberRoom(roomId, userId, true);
+        blocks.requireCommunicationAllowed(room.getCreatorId(), room.getRecipientId());
         if (content == null || content.isBlank() || content.length() > 2000) {
             throw new IllegalArgumentException("메시지는 공백이 아닌 1~2000자여야 합니다.");
         }

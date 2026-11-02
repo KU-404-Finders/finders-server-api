@@ -34,6 +34,21 @@ class ChatChannelInterceptorTest {
         verify(chats).requireUser("alice@example.com");
     }
 
+    @Test void alreadySubscribedSessionCannotReceiveRoomMessagesAfterBlock() {
+        var connect = StompHeaderAccessor.create(StompCommand.CONNECT);
+        connect.setSessionId("blocked-session");
+        connect.setNativeHeader("Authorization", "Bearer " + jwt.createAccessToken("alice@example.com"));
+        interceptor.preSend(frame(connect), null);
+        var sub = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        sub.setSessionId("blocked-session"); sub.setUser(connect.getUser());
+        sub.setSubscriptionId("room-messages"); sub.setDestination("/topic/chat/rooms/2");
+        interceptor.preSend(frame(sub), null);
+        assertThat(interceptor.validDelivery("blocked-session", "room-messages")).isTrue();
+        doThrow(new AccessDeniedException("blocked")).when(chats).requireMember(2L, "alice@example.com");
+        assertThat(interceptor.validDelivery("blocked-session", "room-messages")).isFalse();
+        assertThat(interceptor.validDelivery("blocked-session", "private-errors")).isTrue();
+    }
+
     @Test void leavingRevokesOnlyThatRoomsSubscriptionsUntilFreshSubscribe() {
         var connect = StompHeaderAccessor.create(StompCommand.CONNECT);
         connect.setSessionId("a");

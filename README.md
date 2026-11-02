@@ -48,6 +48,12 @@ set -a && source .env && set +a   # macOS/Linux. IntelliJ는 Run Configuration�
 
 ## 주요 API 경로 (요약)
 
+### 게시글 신고 / 사용자 차단
+
+JWT 기반 신고 접수(사진의 5가지 사유), 중복 신고 방지, 본인 신고 내역을 지원합니다.
+사용자 차단/해제 및 차단 목록과, 차단에 따른 로그인 게시물 숨김·채팅 제한을 지원합니다.
+요청 JSON, Android 연결 지점, 테스트·DB 적용은 [신고·차단 안내](docs/report-block.md)를 참고하세요.
+
 ### 실시간 채팅 (WebSocket + STOMP)
 
 회원 간 1:1 채팅, 대화 이력 저장, JWT 인증 및 방 참여자 권한 검사를 지원합니다.

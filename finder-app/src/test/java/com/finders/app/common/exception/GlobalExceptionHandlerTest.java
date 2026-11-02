@@ -32,8 +32,8 @@ class GlobalExceptionHandlerTest {
         lostItemService = mock(LostItemService.class);
         foundItemService = mock(FoundItemService.class);
         mockMvc = MockMvcBuilders.standaloneSetup(
-                        new LostItemController(lostItemService),
-                        new FoundItemController(foundItemService))
+                        new LostItemController(lostItemService, mock(com.finders.domain.block.PostVisibilityService.class)),
+                        new FoundItemController(foundItemService, mock(com.finders.domain.block.PostVisibilityService.class)))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
