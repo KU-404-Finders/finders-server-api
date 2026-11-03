@@ -1,0 +1,81 @@
+package com.finders.external.push;
+
+import com.google.firebase.messaging.*;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+
+@Component
+@RequiredArgsConstructor
+@Slf4j
+@ConditionalOnProperty(
+        prefix = "push",
+        name = "enabled",
+        havingValue = "true"
+)
+public class FcmPushSender {
+
+    private final FirebaseMessaging firebaseMessaging;
+
+    public enum SendResult {
+        SENT,
+        UNREGISTERED,
+        RETRYABLE_FAILURE,
+        REJECTED
+    }
+
+    public SendResult sendChat(
+            String installationId,
+            Long roomId,
+            Long messageId,
+            String content
+    ) {
+        Message message = Message.builder()
+                .setFid(installationId)
+                .putData("type", "CHAT")
+                .putData("roomId", roomId.toString())
+                .putData("messageId", messageId.toString())
+                .putData("title", "새 채팅 메시지")
+                .putData("body", preview(content))
+                .setAndroidConfig(
+                        AndroidConfig.builder()
+                                .setPriority(AndroidConfig.Priority.HIGH)
+                                .build()
+                )
+                .build();
+
+        try {
+            firebaseMessaging.send(message);
+            return SendResult.SENT;
+        } catch (FirebaseMessagingException exception) {
+            MessagingErrorCode code = exception.getMessagingErrorCode();
+
+            log.warn("채팅 푸시 발송 실패 code={}", code);
+
+            if (code == null) {
+                return SendResult.REJECTED;
+            }
+
+            return switch (code) {
+                case UNREGISTERED -> SendResult.UNREGISTERED;
+
+                case UNAVAILABLE, INTERNAL, QUOTA_EXCEEDED ->
+                        SendResult.RETRYABLE_FAILURE;
+
+                default -> SendResult.REJECTED;
+            };
+        }
+    }
+
+    private String preview(String content) {
+        int length = content.codePointCount(0, content.length());
+
+        if (length <= 120) {
+            return content;
+        }
+
+        int end = content.offsetByCodePoints(0, 120);
+        return content.substring(0, end) + "…";
+    }
+}

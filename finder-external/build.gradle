@@ -16,6 +16,9 @@ dependencies {
     // S3: 운영(prod) 환경 이미지 업로드용 (storage.provider=s3)
     implementation platform('software.amazon.awssdk:bom:2.31.66')
     implementation 'software.amazon.awssdk:s3'
+
+    // Firebase: 등록된 앱 기기로 푸시 메시지 발송
+    implementation 'com.google.firebase:firebase-admin:9.11.0'
 }
 
 bootJar { enabled = false }

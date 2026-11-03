@@ -1,0 +1,110 @@
+package com.finders.external.push;
+
+import com.google.firebase.messaging.AndroidConfig;
+import com.google.firebase.messaging.FirebaseMessaging;
+import com.google.firebase.messaging.FirebaseMessagingException;
+import com.google.firebase.messaging.Message;
+import com.google.firebase.messaging.MessagingErrorCode;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.util.Map;
+
+import static com.finders.external.push.FcmPushSender.SendResult.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.*;
+
+class FcmPushSenderTest {
+    private final FirebaseMessaging messaging = mock(FirebaseMessaging.class);
+    private final FcmPushSender sender = new FcmPushSender(messaging);
+
+    @Test
+    void sendsDataMessageToFidWithChatNavigationAndHighPriority() throws Exception {
+        when(messaging.send(any(Message.class))).thenReturn("test-message-id");
+
+        assertThat(sender.sendChat("test-fid", 12L, 34L, "안녕하세요"))
+                .isEqualTo(SENT);
+
+        Message message = sentMessage();
+        // SDK payload getters are package-private; inspect the captured transport model.
+        assertThat(ReflectionTestUtils.getField(message, "fid")).isEqualTo("test-fid");
+        assertThat(ReflectionTestUtils.getField(message, "token")).isNull();
+        assertThat(ReflectionTestUtils.getField(message, "notification")).isNull();
+        assertThat(data(message)).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "type", "CHAT",
+                "roomId", "12",
+                "messageId", "34",
+                "title", "새 채팅 메시지",
+                "body", "안녕하세요"
+        ));
+        AndroidConfig android = (AndroidConfig) ReflectionTestUtils.getField(message, "androidConfig");
+        assertThat(android).isNotNull();
+        assertThat(ReflectionTestUtils.getField(android, "priority")).isEqualTo("high");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {119, 120, 121})
+    void limitsPreviewOnlyWhenItExceeds120CodePoints(int length) throws Exception {
+        String content = "가".repeat(length);
+
+        sender.sendChat("test-fid", 12L, 34L, content);
+
+        assertThat(data(sentMessage()).get("body"))
+                .isEqualTo(length <= 120 ? content : "가".repeat(120) + "…");
+    }
+
+    @Test
+    void truncationPreservesEmojiAtPreviewBoundary() throws Exception {
+        sender.sendChat("test-fid", 12L, 34L, "가".repeat(119) + "😀끝");
+
+        assertThat(data(sentMessage()).get("body"))
+                .isEqualTo("가".repeat(119) + "😀…");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "UNREGISTERED, UNREGISTERED",
+            "UNAVAILABLE, RETRYABLE_FAILURE",
+            "INTERNAL, RETRYABLE_FAILURE",
+            "QUOTA_EXCEEDED, RETRYABLE_FAILURE",
+            "INVALID_ARGUMENT, REJECTED",
+            "SENDER_ID_MISMATCH, REJECTED",
+            "THIRD_PARTY_AUTH_ERROR, REJECTED"
+    })
+    void classifiesFirebaseFailuresWithoutRetrying(
+            MessagingErrorCode code, FcmPushSender.SendResult expected
+    ) throws Exception {
+        FirebaseMessagingException failure = mock(FirebaseMessagingException.class);
+        when(failure.getMessagingErrorCode()).thenReturn(code);
+        when(messaging.send(any(Message.class))).thenThrow(failure);
+
+        assertThat(sender.sendChat("test-fid", 12L, 34L, "hello"))
+                .isEqualTo(expected);
+        verify(messaging, times(1)).send(any(Message.class));
+    }
+
+    @Test
+    void missingMessagingErrorCodeIsRejected() throws Exception {
+        FirebaseMessagingException failure = mock(FirebaseMessagingException.class);
+        when(messaging.send(any(Message.class))).thenThrow(failure);
+
+        assertThat(sender.sendChat("test-fid", 12L, 34L, "hello"))
+                .isEqualTo(REJECTED);
+        verify(messaging, times(1)).send(any(Message.class));
+    }
+
+    private Message sentMessage() throws Exception {
+        ArgumentCaptor<Message> captor = ArgumentCaptor.forClass(Message.class);
+        verify(messaging).send(captor.capture());
+        return captor.getValue();
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, String> data(Message message) {
+        return (Map<String, String>) ReflectionTestUtils.getField(message, "data");
+    }
+}
