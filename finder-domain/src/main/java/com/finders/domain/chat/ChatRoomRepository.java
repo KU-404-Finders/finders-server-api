@@ -15,8 +15,11 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
     @Query("select r from ChatRoom r where r.id = :roomId")
     Optional<ChatRoom> findByIdForUpdate(@Param("roomId") Long roomId);
 
-    @Query("select r from ChatRoom r where (r.creatorId = :userId and r.creatorHiddenAt is null) "
-            + "or (r.recipientId = :userId and r.recipientHiddenAt is null) "
+    @Query("select r from ChatRoom r where ((r.creatorId = :userId and r.creatorHiddenAt is null) "
+            + "or (r.recipientId = :userId and r.recipientHiddenAt is null)) "
+            + "and not exists (select b.id from UserBlock b where "
+            + "(b.blockerId = r.creatorId and b.blockedId = r.recipientId) "
+            + "or (b.blockerId = r.recipientId and b.blockedId = r.creatorId)) "
             + "order by r.lastActivityAt desc nulls last, r.id desc")
     Slice<ChatRoom> findVisibleRooms(@Param("userId") Long userId, Pageable pageable);
 

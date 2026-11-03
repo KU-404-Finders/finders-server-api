@@ -45,7 +45,12 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
         if (!validSession(sessionId)) return false;
         Principal principal = sessions.get(sessionId);
         if (principal == null) return false;
-        try { chats.requireUser(principal.getName()); }
+        try {
+            chats.requireUser(principal.getName());
+            var roomId = subscriptions.getOrDefault(sessionId, new ConcurrentHashMap<>())
+                    .get(subscriptionId == null ? "" : subscriptionId);
+            if (roomId != null) chats.requireMember(roomId, principal.getName());
+        }
         catch (AccessDeniedException ex) { return false; }
         return !revoked.getOrDefault(sessionId, java.util.Set.of()).contains(subscriptionId == null ? "" : subscriptionId);
     }

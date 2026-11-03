@@ -19,7 +19,8 @@ class ChatServiceTest {
     private final UserRepository users = mock(UserRepository.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final ChatService service = new ChatService(rooms, messages, users,
-            events, mock(ChatPostLookup.class));
+            events, mock(ChatPostLookup.class),
+            mock(com.finders.domain.block.UserBlockService.class));
 
     private void user(long id) {
         User user = mock(User.class);

@@ -34,7 +34,7 @@ class ChatReadPersistenceTest {
         @Bean LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource dataSource) {
             var factory = new LocalContainerEntityManagerFactoryBean();
             factory.setDataSource(dataSource);
-            factory.setPackagesToScan("com.finders.domain.chat");
+            factory.setPackagesToScan("com.finders.domain.chat", "com.finders.domain.block");
             factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
             factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "create-drop"));
             return factory;
@@ -44,6 +44,9 @@ class ChatReadPersistenceTest {
         }
         @Bean UserRepository userRepository() { return mock(UserRepository.class); }
         @Bean ChatPostLookup chatPostLookup() { return mock(ChatPostLookup.class); }
+        @Bean com.finders.domain.block.UserBlockService userBlockService() {
+            return mock(com.finders.domain.block.UserBlockService.class);
+        }
     }
 
     @Autowired ChatService chats;

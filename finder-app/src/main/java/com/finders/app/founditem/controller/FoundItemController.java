@@ -42,6 +42,7 @@ import java.util.List;
 public class FoundItemController {
 
     private final FoundItemService foundItemService;
+    private final com.finders.domain.block.PostVisibilityService visibility;
 
     @Operation(
             summary = "습득물 목록 조회",
@@ -98,13 +99,19 @@ public class FoundItemController {
     })
     @GetMapping
     public ResponseEntity<ApiResponse<List<FoundItemSummaryResponse>>> list(
-            @RequestParam(required = false) String buildingName
+            @RequestParam(required = false) String buildingName, java.security.Principal principal
     ) {
         if (!StringUtils.hasText(buildingName)) {
             List<FoundItemSummaryResponse> responses = foundItemService.listSearching();
+            var hidden = visibility.hiddenFoundIds(principal == null ? null : principal.getName(),
+                    responses.stream().map(FoundItemSummaryResponse::getId).toList());
+            responses = responses.stream().filter(p -> !hidden.contains(p.getId())).toList();
             return ResponseEntity.ok(ApiResponse.success(responses, "습득물 목록 조회 성공"));
         }
         List<FoundItemSummaryResponse> responses = foundItemService.listByBuilding(buildingName);
+        var hidden = visibility.hiddenFoundIds(principal == null ? null : principal.getName(),
+                responses.stream().map(FoundItemSummaryResponse::getId).toList());
+        responses = responses.stream().filter(p -> !hidden.contains(p.getId())).toList();
         return ResponseEntity.ok(ApiResponse.success(responses, "건물별 습득물 목록 조회 성공"));
     }
 
@@ -137,8 +144,9 @@ public class FoundItemController {
             )
     })
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<FoundItemResponse>> getById(@PathVariable Long id) {
+    public ResponseEntity<ApiResponse<FoundItemResponse>> getById(@PathVariable Long id, java.security.Principal principal) {
         FoundItemResponse response = foundItemService.getById(id);
+        visibility.requireVisibleAuthor(principal == null ? null : principal.getName(), response.getUserId());
         return ResponseEntity.ok(ApiResponse.success(response, "습득물 상세 조회 성공"));
     }
 

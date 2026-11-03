@@ -9,6 +9,10 @@ import java.util.List;
 
 public interface LostItemRepository extends JpaRepository<LostItem, Long> {
 
+    @org.springframework.data.jpa.repository.Query("select p.id from LostItem p where p.id in :ids and p.user.id in :authors")
+    List<Long> findHiddenPostIds(@org.springframework.data.repository.query.Param("ids") List<Long> ids,
+            @org.springframework.data.repository.query.Param("authors") List<Long> authors);
+
     long countByUser_Id(Long userId);
 
     List<LostItem> findByItemStatusOrderByCreatedAtDesc(ItemStatus itemStatus);
