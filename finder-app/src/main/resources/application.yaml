@@ -71,3 +71,8 @@ storage:
   local:
     base-path: ./uploads
     public-base-url: http://localhost:8080/uploads
+
+push:
+  enabled: ${FINDERS_PUSH_ENABLED:false}
+  firebase:
+    project-id: ${FIREBASE_PROJECT_ID:}
