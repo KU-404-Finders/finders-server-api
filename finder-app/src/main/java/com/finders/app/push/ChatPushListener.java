@@ -1,6 +1,7 @@
 package com.finders.app.push;
 
 import com.finders.domain.chat.ChatMessageSent;
+import com.finders.domain.block.UserBlockService;
 import com.finders.domain.push.service.PushTargets;
 import com.finders.domain.push.service.PushTargets.Target;
 import com.finders.external.push.FcmPushSender;
@@ -23,14 +24,16 @@ public class ChatPushListener {
     private final PushTargets targets;
     private final FcmPushSender sender;
     private final TaskScheduler scheduler;
+    private final UserBlockService blocks;
     // Includes running work and delayed retries: the scheduler's queue cannot grow without bound.
     private final Semaphore capacity = new Semaphore(100);
 
     public ChatPushListener(PushTargets targets, FcmPushSender sender,
-                            @Qualifier("chatPushScheduler") TaskScheduler scheduler) {
+                            @Qualifier("chatPushScheduler") TaskScheduler scheduler, UserBlockService blocks) {
         this.targets = targets;
         this.sender = sender;
         this.scheduler = scheduler;
+        this.blocks = blocks;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -44,6 +47,11 @@ public class ChatPushListener {
     }
 
     private void deliver(ChatMessageSent event, Target target, int attempt) {
+        try {
+            blocks.requireCommunicationAllowed(event.senderId(), event.recipientId());
+        } catch (org.springframework.security.access.AccessDeniedException exception) {
+            return;
+        }
         if (!targets.isCurrent(target)) return;
 
         var result = sender.sendChat(target.installationId(), event.roomId(),

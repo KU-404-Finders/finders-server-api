@@ -7,6 +7,7 @@
 `ChatService.send` → `ChatMessageSent` → 커밋 후 `ChatPushListener` → 별도 스케줄러에서
 `PushTargets` 조회 → 기기별 `FcmPushSender` 호출 순서다. 롤백되거나 트랜잭션 밖에서 발행된 이벤트는 처리하지 않는다.
 기기 조회/삭제는 각각 독립된 짧은 트랜잭션에서 수행하며, Firebase 호출 중 DB 트랜잭션은 유지하지 않는다.
+최초 발송 및 재시도 직전에 양방향 차단 관계를 확인하고, 차단된 경우 발송하지 않는다.
 기본 정책은 상대방의 모든 Android 기기에 발송하는 것이다. 현재 보고 있는 채팅방 알림 생략은 구현하지 않았다.
 
 ## API 및 Android 계약

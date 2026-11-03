@@ -1,6 +1,7 @@
 package com.finders.app.push;
 
 import com.finders.domain.chat.ChatMessageSent;
+import com.finders.domain.block.UserBlockService;
 import com.finders.domain.push.service.PushTargets;
 import com.finders.external.push.FcmPushSender;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +33,7 @@ class ChatPushListenerTest {
     static class Config {
         @Bean PushTargets targets() { return mock(PushTargets.class); }
         @Bean FcmPushSender sender() { return mock(FcmPushSender.class); }
+        @Bean UserBlockService blocks() { return mock(UserBlockService.class); }
         @Bean TaskScheduler chatPushScheduler() { return mock(TaskScheduler.class); }
         @Bean PlatformTransactionManager transactionManager() {
             return new AbstractPlatformTransactionManager() {
@@ -45,6 +47,7 @@ class ChatPushListenerTest {
 
     @Autowired PushTargets targets;
     @Autowired FcmPushSender sender;
+    @Autowired UserBlockService blocks;
     @Autowired TaskScheduler scheduler;
     @Autowired ChatPushListener listener;
     @Autowired ApplicationEventPublisher events;
@@ -55,7 +58,7 @@ class ChatPushListenerTest {
     private final PushTargets.Target target = new PushTargets.Target(3L, 2L, "test-fid", LocalDateTime.now());
 
     @BeforeEach void setup() {
-        reset(targets, sender, scheduler);
+        reset(targets, sender, scheduler, blocks);
         jobs.clear();
         times.clear();
         when(targets.forUser(2L)).thenReturn(List.of(target));
@@ -172,7 +175,7 @@ class ChatPushListenerTest {
             return SENT;
         });
         try {
-            var asynchronous = new ChatPushListener(targets, sender, realScheduler);
+            var asynchronous = new ChatPushListener(targets, sender, realScheduler, blocks);
             asynchronous.onMessage(event);
             assertThat(started.await(2, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
             assertThat(worker.get()).isNotEqualTo(Thread.currentThread());
@@ -195,5 +198,24 @@ class ChatPushListenerTest {
             assertThat(context.containsBean("chatPushScheduler")).isFalse();
             assertThat(context.containsBean("findersFirebaseApp")).isFalse();
         }
+    }
+
+    @Test void blockingAfterMessageCommitSuppressesDelivery() {
+        start();
+        doThrow(new org.springframework.security.access.AccessDeniedException("blocked"))
+                .when(blocks).requireCommunicationAllowed(1L, 2L);
+        next();
+        verifyNoInteractions(sender);
+        assertThat(jobs).isEmpty();
+    }
+
+    @Test void blockingDuringRetryDelayCancelsRetry() {
+        when(sender.sendChat(anyString(), anyLong(), anyLong(), anyString())).thenReturn(RETRYABLE_FAILURE);
+        start(); next();
+        doThrow(new org.springframework.security.access.AccessDeniedException("blocked"))
+                .when(blocks).requireCommunicationAllowed(1L, 2L);
+        next();
+        verify(sender, times(1)).sendChat(anyString(), anyLong(), anyLong(), anyString());
+        assertThat(jobs).isEmpty();
     }
 }

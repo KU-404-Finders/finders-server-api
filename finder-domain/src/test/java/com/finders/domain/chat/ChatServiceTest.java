@@ -18,9 +18,10 @@ class ChatServiceTest {
     private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
     private final UserRepository users = mock(UserRepository.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final com.finders.domain.block.UserBlockService blocks = mock(com.finders.domain.block.UserBlockService.class);
     private final ChatService service = new ChatService(rooms, messages, users,
             events, mock(ChatPostLookup.class),
-            mock(com.finders.domain.block.UserBlockService.class));
+            blocks);
 
     private void user(long id) {
         User user = mock(User.class);
@@ -84,6 +85,17 @@ class ChatServiceTest {
         assertThatThrownBy(() -> service.send(1L, "alice", "hello"))
                 .isSameAs(failure);
 
+        verify(events, never()).publishEvent(any(ChatMessageSent.class));
+    }
+
+    @Test void blockedCommunicationCannotSaveMessageOrPublishPushEvent() {
+        user(10);
+        doThrow(new AccessDeniedException("blocked"))
+                .when(blocks).requireCommunicationAllowed(10L, 20L);
+
+        assertThatThrownBy(() -> service.send(1L, "alice", "hello"))
+                .isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(messages);
         verify(events, never()).publishEvent(any(ChatMessageSent.class));
     }
 
