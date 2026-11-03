@@ -13,6 +13,9 @@ bootJar { enabled = false }
 jar { enabled = true }
 
 tasks.named('test') {
+    def pushPostgres = providers.environmentVariable('PUSH_TEST_JDBC_URL').map { !it.isBlank() }.orElse(false)
+    inputs.property('pushPostgresTests', pushPostgres)
+    outputs.upToDateWhen { !pushPostgres.get() }
     def featureDatabase = providers.environmentVariable('FEATURE_TEST_JDBC_URL').map { !it.isBlank() }.orElse(false)
     inputs.property('featureDatabaseTests', featureDatabase)
     outputs.upToDateWhen { !featureDatabase.get() }

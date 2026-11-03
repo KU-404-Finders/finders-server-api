@@ -49,6 +49,7 @@ uploads/
 .env
 .env.ai
 .deploy.env
+/secrets/
 
 # Isolated local demo data, evidence and model/build caches
 local-match/
