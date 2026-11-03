@@ -160,13 +160,31 @@ public class ChatService {
     public MessageView send(Long roomId, String email, String content) {
         Long userId = requireUser(email).getId();
         ChatRoom room = memberRoom(roomId, userId, true);
+
         if (content == null || content.isBlank() || content.length() > 2000) {
-            throw new IllegalArgumentException("메시지는 공백이 아닌 1~2000자여야 합니다.");
+            throw new IllegalArgumentException(
+                    "메시지는 공백이 아닌 1~2000자여야 합니다."
+            );
         }
+
         var saved = messages.save(new ChatMessage(roomId, userId, content));
+
         room.recordMessage(saved);
         room.showForBoth();
         notifyBoth(room);
+
+        Long recipientId = room.getCreatorId().equals(userId)
+                ? room.getRecipientId()
+                : room.getCreatorId();
+
+        events.publishEvent(new ChatMessageSent(
+                saved.getId(),
+                room.getId(),
+                userId,
+                recipientId,
+                saved.getContent()
+        ));
+
         return MessageView.of(saved, room);
     }
 }
