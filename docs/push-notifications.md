@@ -8,9 +8,9 @@
 `PushTargets` 조회 → 기기별 `FcmPushSender` 호출 순서다. 롤백되거나 트랜잭션 밖에서 발행된 이벤트는 처리하지 않는다.
 기기 조회/삭제는 각각 독립된 짧은 트랜잭션에서 수행하며, Firebase 호출 중 DB 트랜잭션은 유지하지 않는다.
 최초 발송 및 재시도 직전에 양방향 차단 관계를 확인하고, 차단된 경우 발송하지 않는다.
-기본 정책은 상대방의 모든 Android 기기에 발송하는 것이다. 현재 보고 있는 채팅방 알림 생략은 구현하지 않았다.
+기본 정책은 상대방의 모든 Android/iOS 기기에 발송하는 것이다. 현재 보고 있는 채팅방 알림 생략은 구현하지 않았다.
 
-## API 및 Android 계약
+## API 및 Android/iOS 계약
 
 JWT가 필요하며 사용자는 JWT의 이메일로 결정한다. 공통 `ApiResponse`를 유지한다.
 
@@ -19,12 +19,16 @@ JWT가 필요하며 사용자는 JWT의 이메일로 결정한다. 공통 `ApiRe
 | `PUT /api/v1/users/me/push-devices` | `{"platform":"ANDROID","installationId":"FID"}` 등록/갱신 |
 | `DELETE /api/v1/users/me/push-devices/{installationId}` | 현재 사용자의 연결만 해제, 반복 요청도 200 |
 
+iOS는 같은 PUT 요청에 `{"platform":"IOS","installationId":"registered-FID"}`를 보낸다.
+경로·필드·성공 응답은 Android와 동일하며 iOS도 로그아웃 전 JWT가 유효할 때 DELETE한다.
+
 식별자는 Firebase에 등록한 뒤 `onRegistered(installationId)`로 받은 FID다.
+iOS는 `messaging(_:didReceiveRegistration:)` 콜백 값을 사용한다.
 기존 `getToken()`/`onNewToken()`의 등록 토큰과 혼용하지 않는다. 서버는 Admin Java SDK 9.11.0의 `setFid`를 사용한다.
 설치 식별자는 공백이 아닌 최대 255자다. 한 FID는 한 사용자에게 연결되며 새 계정 등록 시 소유자가 변경된다.
 탈퇴 시 기기 연결부터 삭제한다.
 
-FCM payload는 `notification` 없는 data 메시지이며 다음 값을 문자열로 보낸다.
+Android payload는 `notification` 없는 data 메시지이며 다음 값을 문자열로 보낸다.
 
 ```json
 {"type":"CHAT","roomId":"123","messageId":"456","title":"새 채팅 메시지","body":"메시지 미리보기"}
@@ -34,6 +38,34 @@ FCM payload는 `notification` 없는 data 메시지이며 다음 값을 문자�
 우선순위는 HIGH다. Firebase 요청 수락은 기기 표시 완료를 뜻하지 않는다.
 앱은 권한 요청, 로그인 상태 확인, 표시와 클릭 후 채팅방 이동을 담당한다.
 Android의 `SERVER_SYNC_ENABLED` 활성화 및 같은 서버/Firebase 프로젝트 사용 확인은 별도 앱 작업이다.
+
+### iOS 팀 연동
+
+iOS에도 동일한 data 필드(`type`, `roomId`, `messageId`, `title`, `body`)를 전달하고,
+추가로 APNs `aps.alert.title/body`, `aps.sound=default`, `apns-push-type=alert`, `apns-priority=10`을 지정한다.
+백그라운드의 표시용 알림이며 silent/background-only push가 아니다. 배지 수는 서버가 계산하지 않는다.
+클릭 시 `userInfo`의 `type=CHAT`, `roomId`로 이동하고, 포그라운드 표시 여부와 중복 제거는 iOS 앱에서 처리한다.
+
+- Android와 같은 Firebase 프로젝트에 iOS 앱을 등록하고 APNs 인증 키를 연결한다.
+- 앱에서 FID 기반 FCM 등록을 완료한 콜백의 식별자를 보낸다. APNs device token이나
+  기존 FCM registration token, FCM 등록을 마치지 않은 단순 Installations ID를 대신 보내지 않는다.
+- 알림 권한·APNs 등록·Firebase 설정·로그인/로그아웃 시 기기 동기화는 iOS 팀 담당이다.
+- APNs 인증 오류는 REJECTED로 처리하고 기기 연결을 삭제하지 않는다. 콘솔의 APNs 설정을 확인한다.
+- OS가 표시하는 iOS 알림은 앱의 로그아웃 검사보다 먼저 표시될 수 있다. 서버 해제를 반드시 연동하고,
+  해제 전에 이미 진행 중이거나 APNs에 접수된 알림은 취소되지 않는다는 점을 실기기에서 확인한다.
+
+참고: [Firebase Apple 등록](https://firebase.google.com/docs/cloud-messaging/ios/get-started),
+[Firebase APNs 메시지 설정](https://firebase.google.com/docs/reference/admin/java/reference/com/google/firebase/messaging/ApnsConfig).
+
+### 기존 PostgreSQL 스키마 확장
+
+기존 `push_devices.platform`에는 ANDROID만 허용하는 CHECK가 남아 있을 수 있다.
+`ddl-auto:update`만으로 이 제약이 변경된다고 가정하지 않는다. 기존 DB에서는 대상 확인 후
+`deploy/sql/20261104-ios-push-platform.sql`을 먼저 적용한다. 이 SQL은 platform 단일 컬럼의 CHECK를
+ANDROID/IOS 허용 제약으로 교체하며 반복 실행 가능하다. 테이블이 없으면 건너뛰고 새 앱의 JPA 생성에 맡긴다.
+운영 DB에는 자동 실행하지 않는다. 기존 코드로 돌아가야 할 때는 체크 제약을 축소하지 않아도
+기존 Android 요청을 계속 받을 수 있으나, IOS 데이터가 있는 상태에서 구버전 enum을 조회하면 실패할 수 있으므로
+롤백 전 iOS 연결 처리 방침이 필요하다.
 
 ## 실패·재시도와 한계
 

@@ -14,14 +14,14 @@ import java.util.List;
 public class PushTargets {
     private final PushDeviceRepository devices;
 
-    public record Target(Long id, Long userId, String installationId, LocalDateTime updatedAt) {}
+    public record Target(Long id, Long userId, String installationId, LocalDateTime updatedAt,
+                         PushPlatform platform) {}
 
     @Transactional(readOnly = true)
     public List<Target> forUser(Long userId) {
         return devices.findAllByUser_Id(userId).stream()
-                .filter(device -> device.getPlatform() == PushPlatform.ANDROID)
                 .map(device -> new Target(device.getId(), userId,
-                        device.getInstallationId(), device.getUpdatedAt()))
+                        device.getInstallationId(), device.getUpdatedAt(), device.getPlatform()))
                 .toList();
     }
 

@@ -54,8 +54,12 @@ public class ChatPushListener {
         }
         if (!targets.isCurrent(target)) return;
 
-        var result = sender.sendChat(target.installationId(), event.roomId(),
-                event.messageId(), event.content());
+        var result = switch (target.platform()) {
+            case ANDROID -> sender.sendChat(target.installationId(), event.roomId(),
+                    event.messageId(), event.content());
+            case IOS -> sender.sendIosChat(target.installationId(), event.roomId(),
+                    event.messageId(), event.content());
+        };
         switch (result) {
             case SENT -> { }
             case UNREGISTERED -> targets.removeUnregistered(target);

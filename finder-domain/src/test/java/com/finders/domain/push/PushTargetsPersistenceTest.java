@@ -56,6 +56,7 @@ class PushTargetsPersistenceTest {
     @Autowired PushDeviceRepository devices;
     @Autowired JpaTransactionManager manager;
     @PersistenceContext EntityManager em;
+    @Autowired DataSource dataSource;
 
     private Long newUser(String email) {
         return new TransactionTemplate(manager).execute(status -> {
@@ -64,6 +65,44 @@ class PushTargetsPersistenceTest {
             em.persist(user);
             return user.getId();
         });
+    }
+
+    @Test void returnsBothIosAndAndroidWithTheirPlatforms() {
+        Long userId = newUser("mixed@konkuk.ac.kr");
+        new TransactionTemplate(manager).executeWithoutResult(status -> {
+            User user = em.find(User.class, userId);
+            em.persist(new PushDevice(user, PushPlatform.ANDROID, "android-fid"));
+            em.persist(new PushDevice(user, PushPlatform.IOS, "ios-fid"));
+        });
+        assertThat(targets.forUser(userId)).extracting(PushTargets.Target::platform)
+                .containsExactlyInAnyOrder(PushPlatform.ANDROID, PushPlatform.IOS);
+        assertThat(targets.forUser(userId)).extracting(PushTargets.Target::installationId)
+                .containsExactlyInAnyOrder("android-fid", "ios-fid");
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "PUSH_TEST_JDBC_URL", matches = ".+")
+    void postgresMigrationExpandsLegacyCheckAndCanBeRepeated() throws Exception {
+        Long userId = newUser("migration@konkuk.ac.kr");
+        var tx = new TransactionTemplate(manager);
+        try (var connection = dataSource.getConnection(); var sql = connection.createStatement()) {
+            sql.execute("ALTER TABLE public.push_devices ADD CONSTRAINT legacy_android_only "
+                    + "CHECK (platform IN ('ANDROID')) NOT VALID");
+            assertThatThrownBy(() -> tx.executeWithoutResult(status ->
+                    devices.upsert(userId, "IOS", "migrated-ios-fid")))
+                    .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            String migration = java.nio.file.Files.readString(java.nio.file.Path.of(
+                    "../deploy/sql/20261104-ios-push-platform.sql"));
+            sql.execute(migration);
+            sql.execute(migration);
+        }
+        tx.executeWithoutResult(status -> devices.upsert(userId, "IOS", "migrated-ios-fid"));
+        tx.executeWithoutResult(status -> devices.upsert(userId, "ANDROID", "migrated-android-fid"));
+        assertThat(targets.forUser(userId)).extracting(PushTargets.Target::platform)
+                .containsExactlyInAnyOrder(PushPlatform.IOS, PushPlatform.ANDROID);
+        assertThatThrownBy(() -> tx.executeWithoutResult(status ->
+                devices.upsert(userId, "UNKNOWN", "invalid-platform-fid")))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
     }
 
     @Test
@@ -143,7 +182,7 @@ class PushTargetsPersistenceTest {
         });
         var current = targets.forUser(userId).getFirst();
         var wrongOwner = new PushTargets.Target(current.id(), userId + 100,
-                current.installationId(), current.updatedAt());
+                current.installationId(), current.updatedAt(), current.platform());
         assertThat(targets.isCurrent(wrongOwner)).isFalse();
         targets.removeUnregistered(wrongOwner);
         assertThat(devices.existsById(current.id())).isTrue();

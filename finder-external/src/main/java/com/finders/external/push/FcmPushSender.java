@@ -31,13 +31,7 @@ public class FcmPushSender {
             Long messageId,
             String content
     ) {
-        Message message = Message.builder()
-                .setFid(installationId)
-                .putData("type", "CHAT")
-                .putData("roomId", roomId.toString())
-                .putData("messageId", messageId.toString())
-                .putData("title", "새 채팅 메시지")
-                .putData("body", preview(content))
+        Message message = chatMessage(installationId, roomId, messageId, content)
                 .setAndroidConfig(
                         AndroidConfig.builder()
                                 .setPriority(AndroidConfig.Priority.HIGH)
@@ -45,6 +39,37 @@ public class FcmPushSender {
                 )
                 .build();
 
+        return send(message);
+    }
+
+    public SendResult sendIosChat(String installationId, Long roomId, Long messageId, String content) {
+        Message message = chatMessage(installationId, roomId, messageId, content)
+                .setApnsConfig(ApnsConfig.builder()
+                        .putHeader("apns-push-type", "alert")
+                        .putHeader("apns-priority", "10")
+                        .setAps(Aps.builder()
+                                .setAlert(ApsAlert.builder()
+                                        .setTitle("새 채팅 메시지")
+                                        .setBody(preview(content))
+                                        .build())
+                                .setSound("default")
+                                .build())
+                        .build())
+                .build();
+        return send(message);
+    }
+
+    private Message.Builder chatMessage(String installationId, Long roomId, Long messageId, String content) {
+        return Message.builder()
+                .setFid(installationId)
+                .putData("type", "CHAT")
+                .putData("roomId", roomId.toString())
+                .putData("messageId", messageId.toString())
+                .putData("title", "새 채팅 메시지")
+                .putData("body", preview(content));
+    }
+
+    private SendResult send(Message message) {
         try {
             firebaseMessaging.send(message);
             return SendResult.SENT;

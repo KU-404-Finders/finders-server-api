@@ -55,7 +55,7 @@ class ChatPushListenerTest {
     private final List<Runnable> jobs = new ArrayList<>();
     private final List<Instant> times = new ArrayList<>();
     private final ChatMessageSent event = new ChatMessageSent(10L, 20L, 1L, 2L, "hello");
-    private final PushTargets.Target target = new PushTargets.Target(3L, 2L, "test-fid", LocalDateTime.now());
+    private final PushTargets.Target target = new PushTargets.Target(3L, 2L, "test-fid", LocalDateTime.now(), com.finders.domain.push.domain.PushPlatform.ANDROID);
 
     @BeforeEach void setup() {
         reset(targets, sender, scheduler, blocks);
@@ -96,7 +96,7 @@ class ChatPushListenerTest {
     }
 
     @Test void failureOfOneDeviceDoesNotPreventOthers() {
-        var second = new PushTargets.Target(4L, 2L, "second", target.updatedAt());
+        var second = new PushTargets.Target(4L, 2L, "second", target.updatedAt(), com.finders.domain.push.domain.PushPlatform.ANDROID);
         when(targets.forUser(2L)).thenReturn(List.of(target, second));
         when(targets.isCurrent(second)).thenReturn(true);
         when(sender.sendChat(eq("test-fid"), anyLong(), anyLong(), anyString()))
@@ -216,6 +216,31 @@ class ChatPushListenerTest {
                 .when(blocks).requireCommunicationAllowed(1L, 2L);
         next();
         verify(sender, times(1)).sendChat(anyString(), anyLong(), anyLong(), anyString());
+        assertThat(jobs).isEmpty();
+    }
+
+    @Test void mixedDevicesUsePlatformSpecificSenders() {
+        var ios = new PushTargets.Target(4L, 2L, "ios-fid", target.updatedAt(),
+                com.finders.domain.push.domain.PushPlatform.IOS);
+        when(targets.forUser(2L)).thenReturn(List.of(target, ios));
+        when(targets.isCurrent(ios)).thenReturn(true);
+        when(sender.sendIosChat("ios-fid", 20L, 10L, "hello")).thenReturn(SENT);
+        start(); next(); next();
+        verify(sender).sendChat("test-fid", 20L, 10L, "hello");
+        verify(sender).sendIosChat("ios-fid", 20L, 10L, "hello");
+    }
+
+    @Test void iosRetryUsesIosSenderAndCleansUpOnlyItsTarget() {
+        var ios = new PushTargets.Target(4L, 2L, "ios-fid", target.updatedAt(),
+                com.finders.domain.push.domain.PushPlatform.IOS);
+        when(targets.forUser(2L)).thenReturn(List.of(ios));
+        when(targets.isCurrent(ios)).thenReturn(true);
+        when(sender.sendIosChat("ios-fid", 20L, 10L, "hello"))
+                .thenReturn(RETRYABLE_FAILURE, UNREGISTERED);
+        start(); next(); next();
+        verify(sender, times(2)).sendIosChat("ios-fid", 20L, 10L, "hello");
+        verify(sender, never()).sendChat(anyString(), anyLong(), anyLong(), anyString());
+        verify(targets).removeUnregistered(ios);
         assertThat(jobs).isEmpty();
     }
 }

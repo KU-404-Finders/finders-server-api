@@ -10,7 +10,7 @@ import jakarta.validation.constraints.Size;
 public record PushDeviceRegisterRequest(
 
         @NotNull(message = "기기 플랫폼은 필수입니다.")
-        @Schema(description = "기기 플랫폼", example = "ANDROID")
+        @Schema(description = "기기 플랫폼: ANDROID 또는 IOS", example = "IOS")
         PushPlatform platform,
 
         @NotBlank(message = "설치 식별자는 필수입니다.")
