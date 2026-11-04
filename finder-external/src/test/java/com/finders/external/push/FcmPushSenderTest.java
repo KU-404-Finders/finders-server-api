@@ -34,6 +34,7 @@ class FcmPushSenderTest {
         assertThat(ReflectionTestUtils.getField(message, "fid")).isEqualTo("test-fid");
         assertThat(ReflectionTestUtils.getField(message, "token")).isNull();
         assertThat(ReflectionTestUtils.getField(message, "notification")).isNull();
+        assertThat(ReflectionTestUtils.getField(message, "apnsConfig")).isNull();
         assertThat(data(message)).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "type", "CHAT",
                 "roomId", "12",
@@ -101,6 +102,52 @@ class FcmPushSenderTest {
         ArgumentCaptor<Message> captor = ArgumentCaptor.forClass(Message.class);
         verify(messaging).send(captor.capture());
         return captor.getValue();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void iosMessageHasVisibleApnsAlertSoundAndChatNavigation() throws Exception {
+        when(messaging.send(any(Message.class))).thenReturn("test-message-id");
+        assertThat(sender.sendIosChat("ios-fid", 12L, 34L, "안녕하세요")).isEqualTo(SENT);
+        Message message = sentMessage();
+        assertThat(ReflectionTestUtils.getField(message, "fid")).isEqualTo("ios-fid");
+        assertThat(ReflectionTestUtils.getField(message, "androidConfig")).isNull();
+        assertThat(data(message)).containsEntry("type", "CHAT").containsEntry("roomId", "12")
+                .containsEntry("messageId", "34").containsEntry("body", "안녕하세요");
+        Object apns = ReflectionTestUtils.getField(message, "apnsConfig");
+        assertThat((Map<String, String>) ReflectionTestUtils.getField(apns, "headers"))
+                .containsEntry("apns-push-type", "alert").containsEntry("apns-priority", "10");
+        Map<String, Object> payload = (Map<String, Object>) ReflectionTestUtils.getField(apns, "payload");
+        Map<String, Object> aps = (Map<String, Object>) payload.get("aps");
+        assertThat(aps).containsEntry("sound", "default");
+        Object alert = aps.get("alert");
+        assertThat(ReflectionTestUtils.getField(alert, "title")).isEqualTo("새 채팅 메시지");
+        assertThat(ReflectionTestUtils.getField(alert, "body")).isEqualTo("안녕하세요");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void iosAlertAndDataShareTheSameUnicodeSafePreview() throws Exception {
+        sender.sendIosChat("ios-fid", 12L, 34L, "가".repeat(119) + "😀끝");
+        Message message = sentMessage();
+        Object apns = ReflectionTestUtils.getField(message, "apnsConfig");
+        Map<String, Object> payload = (Map<String, Object>) ReflectionTestUtils.getField(apns, "payload");
+        Map<String, Object> aps = (Map<String, Object>) payload.get("aps");
+        String preview = "가".repeat(119) + "😀…";
+        assertThat(data(message)).containsEntry("body", preview);
+        assertThat(ReflectionTestUtils.getField(aps.get("alert"), "body")).isEqualTo(preview);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"UNREGISTERED, UNREGISTERED", "UNAVAILABLE, RETRYABLE_FAILURE",
+            "THIRD_PARTY_AUTH_ERROR, REJECTED"})
+    void iosFailuresUseTheSameCleanupAndRetryPolicy(
+            MessagingErrorCode code, FcmPushSender.SendResult expected) throws Exception {
+        var failure = mock(FirebaseMessagingException.class);
+        when(failure.getMessagingErrorCode()).thenReturn(code);
+        when(messaging.send(any(Message.class))).thenThrow(failure);
+        assertThat(sender.sendIosChat("ios-fid", 12L, 34L, "hello")).isEqualTo(expected);
+        verify(messaging, times(1)).send(any(Message.class));
     }
 
     @SuppressWarnings("unchecked")
