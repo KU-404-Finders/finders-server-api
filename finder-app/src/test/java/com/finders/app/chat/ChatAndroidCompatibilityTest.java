@@ -22,7 +22,7 @@ class ChatAndroidCompatibilityTest {
     ChatService.RoomView room() {
         return new ChatService.RoomView(7L, 1L, 2L, Instant.parse("2026-10-24T08:00:00Z"),
                 FOUND, 10L, "지갑 습득", "지갑 습득", 42L, "안녕하세요",
-                Instant.parse("2026-10-24T08:10:00Z"), 1L);
+                Instant.parse("2026-10-24T08:10:00Z"), 1L, "상대방", 2L);
     }
 
     @Test void currentAndroidRecipientOnlyJsonIsAccepted() throws Exception {
@@ -57,6 +57,18 @@ class ChatAndroidCompatibilityTest {
                 .andExpect(jsonPath("$.data[0].createdAt").isString())
                 .andExpect(jsonPath("$.data[0].lastMessage").value("안녕하세요"))
                 .andExpect(jsonPath("$.data[0].lastMessageAt").isString())
-                .andExpect(jsonPath("$.data[0].lastMessageSenderId").value(1));
+                .andExpect(jsonPath("$.data[0].lastMessageSenderId").value(1))
+                .andExpect(jsonPath("$.data[0].otherUserName").value("상대방"))
+                .andExpect(jsonPath("$.data[0].unreadMessageCount").value(2));
+    }
+    @Test void detailReturnsRoomObjectWithViewerFields() throws Exception {
+        when(chats.detail(7L, "alice")).thenReturn(room());
+        mvc.perform(get("/api/v1/chat/rooms/7").principal(() -> "alice"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(7))
+                .andExpect(jsonPath("$.data.roomName").value("지갑 습득"))
+                .andExpect(jsonPath("$.data.otherUserName").value("상대방"))
+                .andExpect(jsonPath("$.data.unreadMessageCount").value(2));
+        verify(chats).detail(7L, "alice");
     }
 }
