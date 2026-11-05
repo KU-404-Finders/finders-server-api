@@ -14,6 +14,13 @@ public class UserMeResponse {
     @Schema(description = "사용자 ID", example = "1")
     private final Long id;
 
+    @Schema(description = "회원 권한: USER 또는 ADMIN", example = "USER")
+    private final String role;
+    @Schema(description = "관리자 여부", example = "false")
+    private final boolean admin;
+    @Schema(description = "이용 제한 여부", example = "false")
+    private final boolean suspended;
+
     @Schema(description = "이메일", example = "student@konkuk.ac.kr")
     private final String email;
 

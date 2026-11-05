@@ -9,6 +9,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface UserRepository extends JpaRepository<User, Long> {
+    @Query("select u from User u where :keyword = '' or lower(u.email) like lower(concat('%', :keyword, '%')) "
+            + "or lower(u.name) like lower(concat('%', :keyword, '%')) order by u.id desc")
+    org.springframework.data.domain.Slice<User> searchForAdmin(@Param("keyword") String keyword,
+            org.springframework.data.domain.Pageable pageable);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.id = :id")
     Optional<User> findByIdForModeration(@Param("id") Long id);

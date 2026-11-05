@@ -52,7 +52,9 @@ public class ChatService {
     public record ReadReceipt(Long roomId, Long readerId, Long lastReadMessageId) {}
 
     public User requireUser(String email) {
-        return users.findByEmail(email).orElseThrow(() -> new AccessDeniedException("활성 회원이 아닙니다."));
+        var user = users.findByEmail(email).orElseThrow(() -> new AccessDeniedException("활성 회원이 아닙니다."));
+        if (user.isSuspended()) throw new AccessDeniedException("이용이 제한된 계정입니다.");
+        return user;
     }
 
     public Long requireMember(Long roomId, String email) {

@@ -37,6 +37,7 @@ public class SecurityConfig {
                 // 세션을 사용하지 않고 JWT를 사용하기 때문에 세션 관리 정책을 STATELESS로
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers(
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",

@@ -1,6 +1,13 @@
 chat:
   allowed-origins: ${CHAT_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
 
+admin:
+  bootstrap:
+    enabled: ${ADMIN_BOOTSTRAP_ENABLED:false}
+    email: ${ADMIN_BOOTSTRAP_EMAIL:}
+    name: ${ADMIN_BOOTSTRAP_NAME:관리자}
+    password: ${ADMIN_BOOTSTRAP_PASSWORD:}
+
 spring:
   servlet:
     multipart:

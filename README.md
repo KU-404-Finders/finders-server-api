@@ -48,6 +48,13 @@ set -a && source .env && set +a   # macOS/Linux. IntelliJ는 Run Configuration�
 
 ## 주요 API 경로 (요약)
 
+### 관리자 계정 / 관리자 페이지
+
+최초 ADMIN 계정은 환경변수로 명시적으로 생성하며 기존 로그인 API를 사용합니다.
+`/api/v1/admin/**`는 ADMIN 전용입니다. 대시보드 미처리 신고 수, 신고 반려·게시물 삭제·회원 제한,
+사용자 검색/제한 해제, 게시물 관리 및 관리자 작업 이력을 지원합니다.
+**최초 계정 생성부터 로그인·Postman 테스트·Android 연동까지는 [관리자 README](docs/admin/README.md)를 참고하세요.**
+
 ### 게시글 신고 / 사용자 차단
 
 JWT 기반 신고 접수(사진의 5가지 사유), 중복 신고 방지, 본인 신고 내역을 지원합니다.
