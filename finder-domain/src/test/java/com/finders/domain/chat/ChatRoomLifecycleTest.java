@@ -225,4 +225,44 @@ class ChatRoomLifecycleTest {
         assertThat(listed.lastMessageAt()).isCloseTo(originalTime, within(1, ChronoUnit.MICROS));
         assertThat(listed.lastMessageAt()).isEqualTo(chats.history(roomId, "a", null, 50).getFirst().createdAt());
     }
+
+    @Test void roomSummaryCountsOnlyUnreadIncomingMessagesAndDetailDoesNotRead() {
+        Long id = chats.create("a", b, FOUND, 1L).id();
+        assertThat(chats.detail(id, "a").unreadMessageCount()).isZero();
+        assertThat(chats.detail(id, "a").otherUserName()).isEqualTo("b");
+        var first = chats.send(id, "b", "first");
+        chats.send(id, "a", "own message");
+        var second = chats.send(id, "b", "second");
+        assertThat(chats.list("a", 0).getFirst().unreadMessageCount()).isEqualTo(2);
+        assertThat(chats.detail(id, "a").unreadMessageCount()).isEqualTo(2);
+        assertThat(chats.detail(id, "b").otherUserName()).isEqualTo("a");
+        assertThat(chats.detail(id, "b").unreadMessageCount()).isEqualTo(1);
+        chats.markRead(id, "a", first.id());
+        assertThat(chats.detail(id, "a").unreadMessageCount()).isEqualTo(1);
+        chats.markRead(id, "a", second.id());
+        assertThat(chats.list("a", 0).getFirst().unreadMessageCount()).isZero();
+        assertThat(chats.detail(id, "b").unreadMessageCount()).isEqualTo(1);
+        chats.leave(id, "a");
+        assertThat(chats.list("a", 0)).isEmpty();
+        assertThat(chats.detail(id, "a").id()).isEqualTo(id);
+        assertThat(chats.list("a", 0)).isEmpty(); // Detail does not unhide the room.
+        String outsider = "outsider";
+        user(outsider);
+        assertThatThrownBy(() -> chats.detail(id, outsider))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        assertThatThrownBy(() -> chats.detail(Long.MAX_VALUE, "a"))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        users.deleteById(b);
+        assertThat(chats.detail(id, "a").otherUserName()).isEqualTo("탈퇴한 사용자");
+    }
+
+    @Test void unreadCountsAreIsolatedByPostRoom() {
+        Long one = chats.create("a", b, FOUND, 1L).id();
+        Long two = chats.create("a", b, FOUND, 2L).id();
+        chats.send(one, "b", "one");
+        chats.send(two, "b", "two");
+        chats.send(two, "b", "three");
+        assertThat(chats.list("a", 0)).extracting(ChatService.RoomView::unreadMessageCount)
+                .containsExactly(2L, 1L);
+    }
 }
