@@ -19,9 +19,10 @@ GitHub 설정:
 1. `Settings → Actions → General`에서 Actions와 사용하는 `actions/*`, `docker/*` 액션을
    허용한다. workflow가 `packages: write`를 직접 선언하므로 기본 Workflow permissions를
    광범위한 읽기/쓰기로 바꿀 필요는 없다. 개인 PAT나 Hugging Face 토큰도 필요하지 않다.
-2. 새 AI 패키지는 `ghcr.io/ku-404-finders/finders-ai-service`이며 처음에는 private이다.
-   같은 저장소의 `GITHUB_TOKEN`으로 게시하고 저장소에 연결한다. 조직 정책이나 기존 동명
-   패키지 때문에 권한 오류가 나면 조직 `Packages → finders-ai-service → Package settings`
+2. 새 AI 패키지는 `ghcr.io/ku-404-finders/finders-ai-service`(배포 이미지)와
+   `ghcr.io/ku-404-finders/finders-ai-models`(라이브러리·가중치만 담은 베이스)이며 처음에는
+   private이다. 같은 저장소의 `GITHUB_TOKEN`으로 게시하고 저장소에 연결한다. 조직 정책이나
+   기존 동명 패키지 때문에 권한 오류가 나면 조직 `Packages → 해당 패키지 → Package settings`
    에서 `finders-server-api`의 Actions 접근 권한을 확인한다. 공개로 전환할 필요는 없다.
 3. 아래 최초 DB 준비와 복원 검증을 완료한 뒤에만
    `Settings → Secrets and variables → Actions → Variables → New repository variable`
@@ -53,7 +54,9 @@ GitHub 설정:
 AI build context는 `./ai-service`, Docker target은 `bundled`다. 루트 Dockerfile은
 Java 전용이다. 이미지의 `/models/hub`에는 원본 사전학습 snapshot, `/models/model-manifest.json`
 에는 파일 SHA256·모델 revision·실제 라이브러리 버전, `/models/licenses`에는 라이선스가 있다.
-모델 다운로드 레이어는 애플리케이션 코드와 분리되어 코드만 바뀌면 재사용할 수 있다.
+모델 다운로드 레이어는 애플리케이션 코드와 분리되어 `finders-ai-models` 베이스 이미지로 한 번만
+게시되고, 코드만 바뀌면 그 위에 애플리케이션 레이어만 다시 올린다. 소스가 바뀌지 않은 푸시는
+이전에 검증한 digest를 재사용한다([`ci-ai-image.md`](ci-ai-image.md)).
 라이브러리 세부 버전은 `ai-service/requirements*.txt`와 README를 따른다.
 
 다운로드는 이미지 빌드 중에만 허용한다. 실행 시에는 `HF_HUB_OFFLINE=1`,
@@ -193,7 +196,8 @@ docker rm -f finders-ai-check
 ```
 
 Pull request CI에서는 빠른 테스트만 실행한다. main 게시 workflow는 실제 모델 이미지를
-빌드하고 위 오프라인 API 검증을 통과한 동일 이미지만 업로드한다. 이 테스트는 배포 재현성과
+GHCR에 후보로 올린 뒤 그 digest를 내려받아 위 오프라인 API 검증을 돌리고, 통과한 digest에만
+배포 태그를 붙인다. 이 테스트는 배포 재현성과
 응답 계약을 검증하며, 매칭 정확도나 N100 처리량을 증명하지 않는다.
 
 ## 기존 글 재처리와 버전 변경
