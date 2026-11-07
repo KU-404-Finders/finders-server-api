@@ -9,6 +9,8 @@ public record ChatMessageSent(
         Long roomId,
         Long senderId,
         Long recipientId,
-        String content
+        String content,
+        /** 받는 사람의 전체 미읽음 수(이 메시지 포함). iOS 앱 아이콘 배지 값으로 쓴다. */
+        long recipientUnreadCount
 ) {
 }

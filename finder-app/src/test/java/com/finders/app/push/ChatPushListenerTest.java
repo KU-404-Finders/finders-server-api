@@ -54,7 +54,7 @@ class ChatPushListenerTest {
     @Autowired PlatformTransactionManager transactions;
     private final List<Runnable> jobs = new ArrayList<>();
     private final List<Instant> times = new ArrayList<>();
-    private final ChatMessageSent event = new ChatMessageSent(10L, 20L, 1L, 2L, "hello");
+    private final ChatMessageSent event = new ChatMessageSent(10L, 20L, 1L, 2L, "hello", 5L);
     private final PushTargets.Target target = new PushTargets.Target(3L, 2L, "test-fid", LocalDateTime.now(), com.finders.domain.push.domain.PushPlatform.ANDROID);
 
     @BeforeEach void setup() {
@@ -224,10 +224,10 @@ class ChatPushListenerTest {
                 com.finders.domain.push.domain.PushPlatform.IOS);
         when(targets.forUser(2L)).thenReturn(List.of(target, ios));
         when(targets.isCurrent(ios)).thenReturn(true);
-        when(sender.sendIosChat("ios-fid", 20L, 10L, "hello")).thenReturn(SENT);
+        when(sender.sendIosChat("ios-fid", 20L, 10L, "hello", 5L)).thenReturn(SENT);
         start(); next(); next();
         verify(sender).sendChat("test-fid", 20L, 10L, "hello");
-        verify(sender).sendIosChat("ios-fid", 20L, 10L, "hello");
+        verify(sender).sendIosChat("ios-fid", 20L, 10L, "hello", 5L);
     }
 
     @Test void iosRetryUsesIosSenderAndCleansUpOnlyItsTarget() {
@@ -235,10 +235,10 @@ class ChatPushListenerTest {
                 com.finders.domain.push.domain.PushPlatform.IOS);
         when(targets.forUser(2L)).thenReturn(List.of(ios));
         when(targets.isCurrent(ios)).thenReturn(true);
-        when(sender.sendIosChat("ios-fid", 20L, 10L, "hello"))
+        when(sender.sendIosChat("ios-fid", 20L, 10L, "hello", 5L))
                 .thenReturn(RETRYABLE_FAILURE, UNREGISTERED);
         start(); next(); next();
-        verify(sender, times(2)).sendIosChat("ios-fid", 20L, 10L, "hello");
+        verify(sender, times(2)).sendIosChat("ios-fid", 20L, 10L, "hello", 5L);
         verify(sender, never()).sendChat(anyString(), anyLong(), anyLong(), anyString());
         verify(targets).removeUnregistered(ios);
         assertThat(jobs).isEmpty();

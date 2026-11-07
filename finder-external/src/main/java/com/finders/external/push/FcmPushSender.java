@@ -42,7 +42,9 @@ public class FcmPushSender {
         return send(message);
     }
 
-    public SendResult sendIosChat(String installationId, Long roomId, Long messageId, String content) {
+    /** @param unreadCount the recipient's unread total including this message; shown as the app icon badge. */
+    public SendResult sendIosChat(String installationId, Long roomId, Long messageId, String content,
+                                  long unreadCount) {
         Message message = chatMessage(installationId, roomId, messageId, content)
                 .setApnsConfig(ApnsConfig.builder()
                         .putHeader("apns-push-type", "alert")
@@ -53,6 +55,8 @@ public class FcmPushSender {
                                         .setBody(preview(content))
                                         .build())
                                 .setSound("default")
+                                // iOS shows the number as sent (no increment); clamp to a sane range.
+                                .setBadge((int) Math.max(0, Math.min(unreadCount, 9999)))
                                 .build())
                         .build())
                 .build();

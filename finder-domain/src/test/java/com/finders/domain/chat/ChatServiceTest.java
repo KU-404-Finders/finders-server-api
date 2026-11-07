@@ -70,11 +70,13 @@ class ChatServiceTest {
             return saved;
         });
 
+        long recipientId = senderId == 10L ? 20L : 10L;
+        when(messages.countUnreadForUser(recipientId)).thenReturn(3L);
+
         service.send(1L, "alice", "hello");
 
-        long recipientId = senderId == 10L ? 20L : 10L;
         verify(events).publishEvent(new ChatMessageSent(
-                100L, 1L, senderId, recipientId, "hello"));
+                100L, 1L, senderId, recipientId, "hello", 3L));
     }
 
     @Test void failedMessageSaveDoesNotPublishChatEvent() {

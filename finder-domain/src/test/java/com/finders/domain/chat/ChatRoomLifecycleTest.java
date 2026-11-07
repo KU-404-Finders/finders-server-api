@@ -264,5 +264,11 @@ class ChatRoomLifecycleTest {
         chats.send(two, "b", "three");
         assertThat(chats.list("a", 0)).extracting(ChatService.RoomView::unreadMessageCount)
                 .containsExactly(2L, 1L);
+        // Badge number: every room of the user together, own messages excluded.
+        assertThat(messages.countUnreadForUser(a)).isEqualTo(3L);
+        assertThat(messages.countUnreadForUser(b)).isZero();
+        chats.send(one, "a", "reply");
+        assertThat(messages.countUnreadForUser(a)).isEqualTo(3L);
+        assertThat(messages.countUnreadForUser(b)).isEqualTo(1L);
     }
 }
