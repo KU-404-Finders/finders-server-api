@@ -211,7 +211,8 @@ public class ChatService {
                 room.getId(),
                 userId,
                 recipientId,
-                saved.getContent()
+                saved.getContent(),
+                messages.countUnreadForUser(recipientId)
         ));
 
         return MessageView.of(saved, room);

@@ -58,7 +58,7 @@ public class ChatPushListener {
             case ANDROID -> sender.sendChat(target.installationId(), event.roomId(),
                     event.messageId(), event.content());
             case IOS -> sender.sendIosChat(target.installationId(), event.roomId(),
-                    event.messageId(), event.content());
+                    event.messageId(), event.content(), event.recipientUnreadCount());
         };
         switch (result) {
             case SENT -> { }
