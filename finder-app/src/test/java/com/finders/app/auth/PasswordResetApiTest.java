@@ -4,6 +4,7 @@ import com.finders.app.auth.config.SecurityConfig;
 import com.finders.app.auth.controller.PasswordResetController;
 import com.finders.app.auth.controller.PasswordResetExceptionHandler;
 import com.finders.app.auth.jwt.JwtAuthenticationFilter;
+import com.finders.domain.user.repository.UserRepository;
 import com.finders.app.auth.jwt.JwtProvider;
 import com.finders.common.dto.PasswordResetVerifyResponse;
 import com.finders.common.exception.PasswordResetRateLimitException;
@@ -31,6 +32,7 @@ class PasswordResetApiTest {
     @EnableWebMvc
     @Import({SecurityConfig.class, JwtAuthenticationFilter.class, PasswordResetController.class, PasswordResetExceptionHandler.class})
     static class Config {
+        @Bean UserRepository users() { return mock(UserRepository.class); }
         @Bean PasswordResetService resets() { return mock(PasswordResetService.class); }
         @Bean JwtProvider jwtProvider() {
             return new JwtProvider("test-only-secret-with-at-least-thirty-two-bytes", 3600, 7200);

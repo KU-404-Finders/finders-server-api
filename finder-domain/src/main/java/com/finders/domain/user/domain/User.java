@@ -30,6 +30,19 @@ public class User extends BaseTimeEntity {
     @Column(nullable = false)
     private UserRole role;
 
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean suspended;
+    @Column(name = "suspension_reason", length = 1000)
+    private String suspensionReason;
+    @Column(name = "suspended_at")
+    private java.time.Instant suspendedAt;
+
+    public void setSuspension(boolean suspended, String reason) {
+        this.suspended = suspended;
+        this.suspensionReason = suspended ? reason : null;
+        this.suspendedAt = suspended ? java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS) : null;
+    }
+
     @Builder
     public User(String email, String password, String name, UserRole role) {
         this.email = email;
