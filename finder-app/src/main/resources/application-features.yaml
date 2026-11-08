@@ -1,0 +1,19 @@
+# Opt-in feature storage and worker. Normal application schemas bootstrap before this separate Flyway history.
+# No old posts are automatically queued; request_item_features(type,id) is explicitly scoped.
+spring:
+  flyway:
+    enabled: false
+finders:
+  ai:
+    enabled: ${FINDERS_AI_ENABLED:true}
+    base-url: ${FINDERS_AI_BASE_URL:http://127.0.0.1:8000}
+    connect-timeout: 2s
+    read-timeout: 120s
+  features:
+    enabled: true
+    batch-size: ${FINDERS_FEATURE_BATCH_SIZE:5}
+    max-attempts: ${FINDERS_FEATURE_MAX_ATTEMPTS:3}
+    max-refresh-attempts: ${FINDERS_FEATURE_MAX_REFRESH_ATTEMPTS:5}
+    lease-seconds: 900
+    retry-delay-seconds: 60
+    max-image-bytes: 10485760

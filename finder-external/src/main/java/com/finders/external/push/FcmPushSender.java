@@ -1,0 +1,110 @@
+package com.finders.external.push;
+
+import com.google.firebase.messaging.*;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+
+@Component
+@RequiredArgsConstructor
+@Slf4j
+@ConditionalOnProperty(
+        prefix = "push",
+        name = "enabled",
+        havingValue = "true"
+)
+public class FcmPushSender {
+
+    private final FirebaseMessaging firebaseMessaging;
+
+    public enum SendResult {
+        SENT,
+        UNREGISTERED,
+        RETRYABLE_FAILURE,
+        REJECTED
+    }
+
+    public SendResult sendChat(
+            String installationId,
+            Long roomId,
+            Long messageId,
+            String content
+    ) {
+        Message message = chatMessage(installationId, roomId, messageId, content)
+                .setAndroidConfig(
+                        AndroidConfig.builder()
+                                .setPriority(AndroidConfig.Priority.HIGH)
+                                .build()
+                )
+                .build();
+
+        return send(message);
+    }
+
+    /** @param unreadCount the recipient's unread total including this message; shown as the app icon badge. */
+    public SendResult sendIosChat(String installationId, Long roomId, Long messageId, String content,
+                                  long unreadCount) {
+        Message message = chatMessage(installationId, roomId, messageId, content)
+                .setApnsConfig(ApnsConfig.builder()
+                        .putHeader("apns-push-type", "alert")
+                        .putHeader("apns-priority", "10")
+                        .setAps(Aps.builder()
+                                .setAlert(ApsAlert.builder()
+                                        .setTitle("새 채팅 메시지")
+                                        .setBody(preview(content))
+                                        .build())
+                                .setSound("default")
+                                // iOS shows the number as sent (no increment); clamp to a sane range.
+                                .setBadge((int) Math.max(0, Math.min(unreadCount, 9999)))
+                                .build())
+                        .build())
+                .build();
+        return send(message);
+    }
+
+    private Message.Builder chatMessage(String installationId, Long roomId, Long messageId, String content) {
+        return Message.builder()
+                .setFid(installationId)
+                .putData("type", "CHAT")
+                .putData("roomId", roomId.toString())
+                .putData("messageId", messageId.toString())
+                .putData("title", "새 채팅 메시지")
+                .putData("body", preview(content));
+    }
+
+    private SendResult send(Message message) {
+        try {
+            firebaseMessaging.send(message);
+            return SendResult.SENT;
+        } catch (FirebaseMessagingException exception) {
+            MessagingErrorCode code = exception.getMessagingErrorCode();
+
+            log.warn("채팅 푸시 발송 실패 code={}", code);
+
+            if (code == null) {
+                return SendResult.REJECTED;
+            }
+
+            return switch (code) {
+                case UNREGISTERED -> SendResult.UNREGISTERED;
+
+                case UNAVAILABLE, INTERNAL, QUOTA_EXCEEDED ->
+                        SendResult.RETRYABLE_FAILURE;
+
+                default -> SendResult.REJECTED;
+            };
+        }
+    }
+
+    private String preview(String content) {
+        int length = content.codePointCount(0, content.length());
+
+        if (length <= 120) {
+            return content;
+        }
+
+        int end = content.offsetByCodePoints(0, 120);
+        return content.substring(0, end) + "…";
+    }
+}

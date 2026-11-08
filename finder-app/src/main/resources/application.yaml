@@ -9,6 +9,11 @@ admin:
     password: ${ADMIN_BOOTSTRAP_PASSWORD:}
 
 spring:
+  flyway:
+    # Adding Flyway to the classpath must not migrate the existing prod/default DB.
+    # Only FeatureSchemaBootstrap performs the separately approved feature migration.
+    enabled: false
+
   servlet:
     multipart:
       # API·Android 검증과 동일하게 10MB (기본값 1MB면 갤러리 사진 업로드 시 500 발생)
@@ -41,6 +46,9 @@ spring:
       mail:
         smtp:
           auth: true
+          connectiontimeout: 5000
+          timeout: 10000
+          writetimeout: 10000
           starttls:
             enable: true # 보안 연결(TLS)
 
@@ -70,3 +78,8 @@ storage:
   local:
     base-path: ./uploads
     public-base-url: http://localhost:8080/uploads
+
+push:
+  enabled: ${FINDERS_PUSH_ENABLED:false}
+  firebase:
+    project-id: ${FIREBASE_PROJECT_ID:}

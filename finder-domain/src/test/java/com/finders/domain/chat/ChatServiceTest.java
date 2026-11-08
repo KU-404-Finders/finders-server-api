@@ -3,6 +3,9 @@ package com.finders.domain.chat;
 import com.finders.domain.user.domain.User;
 import com.finders.domain.user.repository.UserRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import java.util.Optional;
 import java.util.List;
@@ -14,9 +17,11 @@ class ChatServiceTest {
     private final ChatRoomRepository rooms = mock(ChatRoomRepository.class);
     private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
     private final UserRepository users = mock(UserRepository.class);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final com.finders.domain.block.UserBlockService blocks = mock(com.finders.domain.block.UserBlockService.class);
     private final ChatService service = new ChatService(rooms, messages, users,
-            mock(org.springframework.context.ApplicationEventPublisher.class), mock(ChatPostLookup.class),
-            mock(com.finders.domain.block.UserBlockService.class));
+            events, mock(ChatPostLookup.class),
+            blocks);
 
     private void user(long id) {
         User user = mock(User.class);
@@ -33,6 +38,7 @@ class ChatServiceTest {
         assertThatThrownBy(() -> service.history(1L, "alice", null, 50)).isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> service.send(1L, "alice", "hello")).isInstanceOf(AccessDeniedException.class);
         verifyNoInteractions(messages);
+        verify(events, never()).publishEvent(any(ChatMessageSent.class));
     }
 
     @Test void senderComesFromAuthenticatedUser() {
@@ -46,9 +52,53 @@ class ChatServiceTest {
 
     @Test void rejectsBlankAndOversizedMessages() {
         user(10);
+        assertThatThrownBy(() -> service.send(1L, "alice", null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.send(1L, "alice", "")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.send(1L, "alice", "  ")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.send(1L, "alice", "a".repeat(2001))).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(messages);
+        verify(events, never()).publishEvent(any(ChatMessageSent.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {10L, 20L})
+    void sendsEventToOtherParticipant(long senderId) {
+        user(senderId);
+        when(messages.save(any(ChatMessage.class))).thenAnswer(invocation -> {
+            ChatMessage saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 100L);
+            return saved;
+        });
+
+        long recipientId = senderId == 10L ? 20L : 10L;
+        when(messages.countUnreadForUser(recipientId)).thenReturn(3L);
+
+        service.send(1L, "alice", "hello");
+
+        verify(events).publishEvent(new ChatMessageSent(
+                100L, 1L, senderId, recipientId, "hello", 3L));
+    }
+
+    @Test void failedMessageSaveDoesNotPublishChatEvent() {
+        user(10);
+        var failure = new IllegalStateException("message save failed");
+        when(messages.save(any(ChatMessage.class))).thenThrow(failure);
+
+        assertThatThrownBy(() -> service.send(1L, "alice", "hello"))
+                .isSameAs(failure);
+
+        verify(events, never()).publishEvent(any(ChatMessageSent.class));
+    }
+
+    @Test void blockedCommunicationCannotSaveMessageOrPublishPushEvent() {
+        user(10);
+        doThrow(new AccessDeniedException("blocked"))
+                .when(blocks).requireCommunicationAllowed(10L, 20L);
+
+        assertThatThrownBy(() -> service.send(1L, "alice", "hello"))
+                .isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(messages);
+        verify(events, never()).publishEvent(any(ChatMessageSent.class));
     }
 
     @Test void rejectsUnboundedHistory() {

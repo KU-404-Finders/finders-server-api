@@ -2,13 +2,21 @@ package com.finders.external.redis.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.RedisTemplate; // Spring Data Redis 라이브러리가 제공
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
 public class RedisService {
+
+    private static final DefaultRedisScript<Long> REPLACE_IF_MATCHES = new DefaultRedisScript<>("""
+            if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+            redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
+            return 1
+            """, Long.class);
 
     private final RedisTemplate<String, Object> redisTemplate;
 
@@ -42,5 +50,35 @@ public class RedisService {
      */
     public void deleteValues(String key) {
         redisTemplate.delete(key);
+    }
+
+    public boolean setIfAbsent(String key, String data, Duration duration) {
+        Boolean result = redisTemplate.opsForValue()
+                .setIfAbsent(key, data, duration);
+
+        return Boolean.TRUE.equals(result);
+    }
+
+    public String getAndDelete(String key) {
+        Object value = redisTemplate.opsForValue().getAndDelete(key);
+        return value == null ? null : (String) value;
+    }
+
+    public long increment(String key) {
+        Long result = redisTemplate.opsForValue().increment(key);
+        return result == null ? 0L : result;
+    }
+
+    public boolean expire(String key, Duration duration) {
+        Boolean result = redisTemplate.expire(key, duration);
+        return Boolean.TRUE.equals(result);
+    }
+
+    /** 재발급과 비밀번호 재설정이 경합해도 삭제된 Refresh Token을 되살리지 않는다. */
+    public boolean replaceIfMatches(String key, String expected, String replacement, Duration ttl) {
+        Long result = redisTemplate.execute(REPLACE_IF_MATCHES, List.of(key),
+                expected, replacement, Long.toString(ttl.toSeconds()));
+        if (result == null) throw new IllegalStateException("Redis 토큰 교체 결과가 없습니다.");
+        return result == 1;
     }
 }

@@ -1,0 +1,106 @@
+{
+  "type": "FeatureCollection",
+  "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL.",
+  "description": "Selectable map boundary matching the black outline drawn by the mobile campus map. The API additionally accepts the original geographic boundary in konkuk_campus_boundary.json to preserve previously saved locations.",
+  "source": {
+    "project": "finders-android",
+    "assets_directory": "app/src/main/assets",
+    "assets_sha256": {
+      "konkuk_campus_boundary.json": "de9240b43ec93cb4a558a70efb9e7a301faa4d212ff73e02d6e5bfa51c78ac98",
+      "konkuk_buildings_full_coordinates.json": "383627f025dd37c5722b3aeb056c1a7fe7b931123a191d69c536f776463ccd79",
+      "konkuk_path_coordinate.json": "96e9d7355e644b99e33cd8a40e47b3684ab6a408ca5b83741ec1e4cb24e20a2f"
+    },
+    "point_sets": [
+      "campus_boundary.features[0].geometry.coordinates[0]",
+      "buildings.buildings[*].coordinate[0][*]",
+      "paths.paths[*].coordinate[*] where coordinate.size >= 2 (CampusJsonRepository.loadPaths)"
+    ],
+    "algorithm": "Deduplicate [longitude, latitude] pairs; sort by longitude, then latitude; monotone-chain convex hull with cross <= 0; expand each hull vertex 1.04 around the arithmetic mean of unclosed hull vertices; close ring.",
+    "android_implementation": "app/src/main/java/com/ku/lostandfound/util/CampusMapGeometry.kt",
+    "boundary_tolerance_meters": 0.8,
+    "maintenance": "Run python3 scripts/sync-campus-map-boundary.py after Android map asset changes; use --check to verify synchronization and --android-assets to select another checkout. Update this generator when the Android boundary algorithm changes."
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "건국대학교 캠퍼스맵 선택 경계"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              127.0718672465,
+              37.542035433
+            ],
+            [
+              127.0723577105,
+              37.539404961
+            ],
+            [
+              127.0724561985,
+              37.539373865
+            ],
+            [
+              127.0743124945,
+              37.538867281
+            ],
+            [
+              127.0747823665,
+              37.538759641
+            ],
+            [
+              127.0792175505,
+              37.538749553
+            ],
+            [
+              127.08004767850001,
+              37.538857089
+            ],
+            [
+              127.0827281745,
+              37.541412161
+            ],
+            [
+              127.0799184065,
+              37.544208721000004
+            ],
+            [
+              127.0791693985,
+              37.544838129000006
+            ],
+            [
+              127.0789790785,
+              37.544966048999996
+            ],
+            [
+              127.0771250705,
+              37.544870785
+            ],
+            [
+              127.0763320705,
+              37.544774793
+            ],
+            [
+              127.0736234945,
+              37.544430033
+            ],
+            [
+              127.07265026249999,
+              37.544031817000004
+            ],
+            [
+              127.0725965985,
+              37.543929689
+            ],
+            [
+              127.0718672465,
+              37.542035433
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

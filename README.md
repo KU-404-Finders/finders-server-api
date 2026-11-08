@@ -3,6 +3,8 @@
 분실·습득물 플랫폼 **Finders** 백엔드 API입니다.  
 Spring Boot 멀티 모듈 · 로컬 실행: **JDK 21**, **Docker**(PostgreSQL + Redis).
 
+새 채팅 푸시의 API 계약, Firebase 설정, 재시도 및 실기기 검증은 [푸시 알림 문서](docs/push-notifications.md)를 참고하세요.
+
 | 모듈 | 역할 |
 |------|------|
 | `finder-app` | HTTP API, Security, 실행 진입점 |

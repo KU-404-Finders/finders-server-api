@@ -53,6 +53,8 @@ services:
       SPRING_DATA_REDIS_PORT: 6379
     volumes:
       - ./uploads:/app/uploads
+      # Optional Firebase key directory; .env uses the container path when push is enabled.
+      - ./secrets/firebase:/run/secrets/firebase:ro
     networks:
       - internal
       - proxy

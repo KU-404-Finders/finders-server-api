@@ -25,12 +25,14 @@ public class ChatService {
 
     public record RoomView(Long id, Long creatorId, Long recipientId, Instant createdAt,
                            ChatPostType postType, Long postId, String postTitle, String roomName,
-                           Long lastMessageId, String lastMessage, Instant lastMessageAt, Long lastMessageSenderId) {
-        static RoomView of(ChatRoom room, String currentTitle) {
+                           Long lastMessageId, String lastMessage, Instant lastMessageAt, Long lastMessageSenderId,
+                           String otherUserName, long unreadMessageCount) {
+        static RoomView of(ChatRoom room, String currentTitle, String otherUserName, long unreadMessageCount) {
             String title = currentTitle != null ? currentTitle : room.getPostTitle();
             return new RoomView(room.getId(), room.getCreatorId(), room.getRecipientId(), room.getCreatedAt(),
                     room.getPostType(), room.getPostId(), title, title != null ? title : "이전 채팅",
-                    room.getLastMessageId(), room.getLastMessage(), room.getLastMessageAt(), room.getLastMessageSenderId());
+                    room.getLastMessageId(), room.getLastMessage(), room.getLastMessageAt(), room.getLastMessageSenderId(),
+                    otherUserName, unreadMessageCount);
         }
     }
     public record MessageView(Long id, Long roomId, Long senderId, String content, Instant createdAt, int unreadCount,
@@ -125,7 +127,8 @@ public class ChatService {
             room.showFor(userId); // Reopening must not unhide the peer's list without a new message.
             events.publishEvent(new ChatRoomListChanged(room.getId(), List.of(email)));
         }
-        return RoomView.of(room, post == null ? null : post.title());
+        return roomViews(List.of(room), userId, post == null ? java.util.Map.of()
+                : java.util.Map.of(new ChatPostLookup.Key(postType, postId), post.title())).getFirst();
     }
 
     @Transactional
@@ -147,8 +150,31 @@ public class ChatService {
         Long userId = requireUser(email).getId();
         var visible = rooms.findVisibleRooms(userId, PageRequest.of(page, 50)).getContent();
         var titles = posts.titles(visible);
-        return visible.stream().map(room -> RoomView.of(room,
-                titles.get(new ChatPostLookup.Key(room.getPostType(), room.getPostId())))).toList();
+        return roomViews(visible, userId, titles);
+    }
+
+    public RoomView detail(Long roomId, String email) {
+        Long userId = requireUser(email).getId();
+        ChatRoom room = memberRoom(roomId, userId, false);
+        return roomViews(List.of(room), userId, posts.titles(List.of(room))).getFirst();
+    }
+
+    // Batch names and unread counts for the page; do not load entire message histories.
+    private List<RoomView> roomViews(List<ChatRoom> page, Long userId,
+                                     java.util.Map<ChatPostLookup.Key, String> titles) {
+        if (page.isEmpty()) return List.of();
+        var otherIds = page.stream().map(r -> r.getCreatorId().equals(userId)
+                ? r.getRecipientId() : r.getCreatorId()).distinct().toList();
+        var names = new java.util.HashMap<Long, String>();
+        users.findAllById(otherIds).forEach(u -> names.put(u.getId(), u.getName()));
+        var counts = new java.util.HashMap<Long, Long>();
+        messages.countUnreadForRooms(page.stream().map(ChatRoom::getId).toList(), userId)
+                .forEach(c -> counts.put(c.getRoomId(), c.getUnreadCount()));
+        return page.stream().map(room -> {
+            Long otherId = room.getCreatorId().equals(userId) ? room.getRecipientId() : room.getCreatorId();
+            return RoomView.of(room, titles.get(new ChatPostLookup.Key(room.getPostType(), room.getPostId())),
+                    names.getOrDefault(otherId, "탈퇴한 사용자"), counts.getOrDefault(room.getId(), 0L));
+        }).toList();
     }
 
     public List<MessageView> history(Long roomId, String email, Long beforeId, int size) {
@@ -167,12 +193,30 @@ public class ChatService {
         ChatRoom room = memberRoom(roomId, userId, true);
         blocks.requireCommunicationAllowed(room.getCreatorId(), room.getRecipientId());
         if (content == null || content.isBlank() || content.length() > 2000) {
-            throw new IllegalArgumentException("메시지는 공백이 아닌 1~2000자여야 합니다.");
+            throw new IllegalArgumentException(
+                    "메시지는 공백이 아닌 1~2000자여야 합니다."
+            );
         }
+
         var saved = messages.save(new ChatMessage(roomId, userId, content));
+
         room.recordMessage(saved);
         room.showForBoth();
         notifyBoth(room);
+
+        Long recipientId = room.getCreatorId().equals(userId)
+                ? room.getRecipientId()
+                : room.getCreatorId();
+
+        events.publishEvent(new ChatMessageSent(
+                saved.getId(),
+                room.getId(),
+                userId,
+                recipientId,
+                saved.getContent(),
+                messages.countUnreadForUser(recipientId)
+        ));
+
         return MessageView.of(saved, room);
     }
 }

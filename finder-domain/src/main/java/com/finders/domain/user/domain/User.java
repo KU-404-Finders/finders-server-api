@@ -50,4 +50,12 @@ public class User extends BaseTimeEntity {
         this.name = name;
         this.role = role;
     }
+
+    public void changePassword(String encodedPassword) {
+        if (encodedPassword == null || encodedPassword.isBlank()) {
+            throw new IllegalArgumentException("암호화된 비밀번호는 비어 있을 수 없습니다.");
+        }
+
+        this.password = encodedPassword;
+    }
 }

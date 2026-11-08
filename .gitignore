@@ -47,4 +47,22 @@ uploads/
 
 # Local environment (secrets)
 .env
+.env.ai
 .deploy.env
+/secrets/
+
+# Isolated local demo data, evidence and model/build caches
+local-match/
+**/__pycache__/
+**/.pytest_cache/
+ai-service/.venv/
+ai-service/.model-cache/
+
+# Local demo tools (kept locally, not published)
+/LOCAL_MATCHING.md
+/docker-compose.local-match.yml
+/scripts/local_match.sh
+/scripts/local_match_demo.py
+/scripts/local_renormalize_tags.py
+/scripts/verify_local_matching.py
+/scripts/verify_match_cache.py

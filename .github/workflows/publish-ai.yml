@@ -1,0 +1,229 @@
+name: Publish offline AI image
+
+# Publishes ghcr.io/ku-404-finders/finders-ai-service for deployment.
+#
+# 1. `resolve` derives a content key from the files that end up in the image. If an image
+#    verified for the same key is already published, its digest is reused and nothing is built.
+# 2. `publish` stacks the application layers on the separately published models base
+#    (ghcr.io/ku-404-finders/finders-ai-models: libraries + pinned weights), which is rebuilt only
+#    when its own inputs change. The result is pushed straight to GHCR as a candidate tag, pulled
+#    back, smoke-tested offline, and only then tagged for deployment. No GitHub Actions layer
+#    cache and no image tar export/import are involved. See docs/ci-ai-image.md.
+
+on:
+  workflow_call:
+    inputs:
+      rebuild:
+        description: Build and verify the AI image even if one for the same sources is already published
+        type: boolean
+        default: false
+      rebuild_models:
+        description: Rebuild the models base image even if one for the same inputs is already published
+        type: boolean
+        default: false
+    outputs:
+      image:
+        description: Verified AI image pinned by registry digest
+        value: ${{ jobs.publish.outputs.image || jobs.resolve.outputs.image }}
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Build and verify the AI image even if one for the same sources is already published
+        type: boolean
+        default: false
+      rebuild_models:
+        description: Rebuild the models base image even if one for the same inputs is already published
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/ku-404-finders/finders-ai-service
+  MODELS_IMAGE: ghcr.io/ku-404-finders/finders-ai-models
+
+jobs:
+  resolve:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      source-key: ${{ steps.keys.outputs.source }}
+      models-key: ${{ steps.keys.outputs.models }}
+      image: ${{ steps.lookup.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Derive content keys for the image sources and the models base
+        id: keys
+        run: |
+          set -euo pipefail
+          key() { git rev-parse "$@" | sha256sum | cut -c1-16; }
+          # Everything the Dockerfile copies into the application image, plus this workflow.
+          source="$(key HEAD:ai-service/app HEAD:ai-service/scripts HEAD:ai-service/Dockerfile \
+            HEAD:ai-service/requirements.txt HEAD:ai-service/requirements-models.txt \
+            HEAD:.github/workflows/publish-ai.yml)"
+          # Only the inputs of the Dockerfile `models` stage.
+          models="$(key HEAD:ai-service/Dockerfile HEAD:ai-service/requirements.txt \
+            HEAD:ai-service/requirements-models.txt HEAD:ai-service/app/constants.py \
+            HEAD:ai-service/scripts/bundle_models.py HEAD:ai-service/scripts/licenses)"
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+          echo "models=$models" >> "$GITHUB_OUTPUT"
+          echo "source key: $source, models key: $models"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Reuse the image already verified for these sources
+        id: lookup
+        if: ${{ !inputs.rebuild }}
+        env:
+          SOURCE_KEY: ${{ steps.keys.outputs.source }}
+        run: |
+          set -euo pipefail
+          tag="$IMAGE:src-$SOURCE_KEY"
+          if digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$tag" 2>/dev/null)"; then
+            image="$IMAGE@$digest"
+            [[ "$image" =~ ^ghcr.io/ku-404-finders/finders-ai-service@sha256:[a-f0-9]{64}$ ]]
+            echo "image=$image" >> "$GITHUB_OUTPUT"
+            echo "AI image (reused, sources unchanged since it was verified): \`$image\`" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No verified image is published for source key $SOURCE_KEY; building one."
+          fi
+
+  publish:
+    needs: resolve
+    if: needs.resolve.outputs.image == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      image: ${{ steps.release.outputs.image }}
+    env:
+      CONTAINER: finders-ai-offline-smoke
+      SOURCE_KEY: ${{ needs.resolve.outputs.source-key }}
+      MODELS_KEY: ${{ needs.resolve.outputs.models-key }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            ai-service/requirements.txt
+            ai-service/requirements-dev.txt
+
+      - name: Run fast AI unit tests without model downloads
+        working-directory: ai-service
+        env:
+          HF_HUB_OFFLINE: '1'
+          TRANSFORMERS_OFFLINE: '1'
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m pytest -m 'not real_models'
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The daemon's own builder keeps the built image local, so the smoke test needs no
+      # tar export/import and the models base is pulled once at most.
+      - uses: docker/setup-buildx-action@v4
+        with:
+          driver: docker
+
+      - name: Check whether the models base for these inputs is already published
+        id: models-lookup
+        if: ${{ !inputs.rebuild_models }}
+        run: |
+          if docker buildx imagetools inspect "$MODELS_IMAGE:$MODELS_KEY" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Models base $MODELS_IMAGE:$MODELS_KEY is already published."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Models base $MODELS_IMAGE:$MODELS_KEY is missing; building it (this downloads the pinned weights)."
+          fi
+
+      - name: Build and push the models base (pinned libraries and weights, no application code)
+        if: steps.models-lookup.outputs.exists != 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: ./ai-service
+          file: ./ai-service/Dockerfile
+          target: models
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: |
+            ${{ env.MODELS_IMAGE }}:${{ env.MODELS_KEY }}
+            ${{ env.MODELS_IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.description=Finders AI runtime libraries and pinned pretrained weights (no application code)
+
+      - name: Pin the models base by digest
+        id: models
+        run: |
+          set -euo pipefail
+          digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$MODELS_IMAGE:$MODELS_KEY")"
+          ref="$MODELS_IMAGE@$digest"
+          [[ "$ref" =~ ^ghcr.io/ku-404-finders/finders-ai-models@sha256:[a-f0-9]{64}$ ]]
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "Models base: \`$ref\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build the application image on the models base and push it as a candidate
+        uses: docker/build-push-action@v7
+        with:
+          context: ./ai-service
+          file: ./ai-service/Dockerfile
+          target: bundled
+          build-args: APP_BASE=${{ steps.models.outputs.ref }}
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: ${{ env.IMAGE }}:candidate-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.base.name=${{ steps.models.outputs.ref }}
+
+      - name: Pull the pushed candidate and verify real inference without network or host model folders
+        id: candidate
+        run: |
+          set -euo pipefail
+          digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$IMAGE:candidate-$GITHUB_SHA")"
+          ref="$IMAGE@$digest"
+          [[ "$ref" =~ ^ghcr.io/ku-404-finders/finders-ai-service@sha256:[a-f0-9]{64}$ ]]
+          docker pull "$ref"
+          docker run --detach --name "$CONTAINER" --network none \
+            --env MODEL_CPU_THREADS=2 "$ref"
+          docker exec "$CONTAINER" python /service/scripts/smoke_models.py
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+      # Only a digest that passed the smoke test receives the deployment tags. A failed
+      # candidate stays reachable solely through its candidate-<sha> tag.
+      - name: Tag the verified digest for deployment
+        id: release
+        env:
+          VERIFIED: ${{ steps.candidate.outputs.ref }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create \
+            --tag "$IMAGE:$GITHUB_SHA" \
+            --tag "$IMAGE:src-$SOURCE_KEY" \
+            --tag "$IMAGE:main" \
+            "$VERIFIED"
+          echo "image=$VERIFIED" >> "$GITHUB_OUTPUT"
+          echo "AI image (built and verified): \`$VERIFIED\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove smoke container
+        if: always()
+        run: docker rm --force "$CONTAINER" || true
