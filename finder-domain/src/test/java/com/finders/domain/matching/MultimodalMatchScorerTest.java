@@ -159,8 +159,9 @@ class MultimodalMatchScorerTest {
         assertThat(orthogonal.imageScore()).isZero();
         var angled = scorer.score(0.5, left, features(Set.of(), vector(3, 4), false, true));
         assertThat(angled.rawImageCosine()).isCloseTo(0.6, within(1e-12));
-        assertThat(angled.imageScore()).isCloseTo((0.6 - 0.30) / 0.55, within(1e-12));
+        assertThat(angled.imageScore()).isCloseTo((0.6 - 0.25) / 0.60, within(1e-12));
         assertThat(MultimodalMatchScorer.calibrateImage(0.25)).isZero();
+        assertThat(MultimodalMatchScorer.calibrateImage(0.20)).isZero();
         assertThat(MultimodalMatchScorer.calibrateImage(0.9)).isEqualTo(1.0);
     }
 

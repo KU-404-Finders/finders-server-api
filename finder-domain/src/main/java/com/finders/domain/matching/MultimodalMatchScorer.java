@@ -21,9 +21,11 @@ import java.util.Set;
  * <ul>
  *   <li>Text: attribute-weighted overlap (identifying attributes such as model/marking weigh more than color),
  *       multiplied by a confidence factor that grows with the number of shared tags. A shared
- *       campus building+room ({@code place_room} tag) is strong evidence and lifts the text score to 0.9.</li>
+ *       campus building+room ({@code place_room} tag) is strong evidence and guarantees a text score of at
+ *       least 0.5 (lowered from 0.9 on 2026-11-09 so that attribute overlap still separates posts in the same room).</li>
  *   <li>Image: DINOv2 cosine is calibrated on the 48-image dummy set, where unrelated objects sit near 0.1
- *       and the same object near 0.5+: values below 0.30 count as 0 and 0.85 or above as 1.</li>
+ *       and the same object near 0.5+: values below 0.25 count as 0 and 0.85 or above as 1
+ *       (floor lowered from 0.30 on 2026-11-09: 14% → 8% of same-object pairs were being zeroed).</li>
  *   <li>Category: same canonical category +0.10, different −0.30, unknown/기타 0.</li>
  * </ul>
  */
@@ -35,8 +37,8 @@ public class MultimodalMatchScorer {
     static final double IMAGE_WEIGHT = 0.30;
     static final double SAME_CATEGORY_BONUS = 0.10;
     static final double DIFFERENT_CATEGORY_PENALTY = -0.30;
-    static final double PLACE_ROOM_TEXT_SCORE = 0.90;
-    static final double IMAGE_COSINE_FLOOR = 0.30;
+    static final double PLACE_ROOM_TEXT_SCORE = 0.50;
+    static final double IMAGE_COSINE_FLOOR = 0.25;
     static final double IMAGE_COSINE_CEILING = 0.85;
     static final String PLACE_ROOM_ATTRIBUTE = "place_room";
 
