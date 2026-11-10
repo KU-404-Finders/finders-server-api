@@ -29,6 +29,9 @@ public class UserService {
 
         return UserMeResponse.builder()
                 .id(user.getId())
+                .role(user.getRole() == null ? "USER" : user.getRole().name())
+                .admin(user.getRole() == com.finders.domain.user.domain.UserRole.ADMIN)
+                .suspended(user.isSuspended())
                 .email(user.getEmail())
                 .name(user.getName())
                 .foundItemCount(foundItemCount)

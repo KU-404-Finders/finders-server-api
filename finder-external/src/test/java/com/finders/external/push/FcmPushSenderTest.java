@@ -108,7 +108,7 @@ class FcmPushSenderTest {
     @SuppressWarnings("unchecked")
     void iosMessageHasVisibleApnsAlertSoundAndChatNavigation() throws Exception {
         when(messaging.send(any(Message.class))).thenReturn("test-message-id");
-        assertThat(sender.sendIosChat("ios-fid", 12L, 34L, "안녕하세요")).isEqualTo(SENT);
+        assertThat(sender.sendIosChat("ios-fid", 12L, 34L, "안녕하세요", 3L)).isEqualTo(SENT);
         Message message = sentMessage();
         assertThat(ReflectionTestUtils.getField(message, "fid")).isEqualTo("ios-fid");
         assertThat(ReflectionTestUtils.getField(message, "androidConfig")).isNull();
@@ -119,7 +119,7 @@ class FcmPushSenderTest {
                 .containsEntry("apns-push-type", "alert").containsEntry("apns-priority", "10");
         Map<String, Object> payload = (Map<String, Object>) ReflectionTestUtils.getField(apns, "payload");
         Map<String, Object> aps = (Map<String, Object>) payload.get("aps");
-        assertThat(aps).containsEntry("sound", "default");
+        assertThat(aps).containsEntry("sound", "default").containsEntry("badge", 3);
         Object alert = aps.get("alert");
         assertThat(ReflectionTestUtils.getField(alert, "title")).isEqualTo("새 채팅 메시지");
         assertThat(ReflectionTestUtils.getField(alert, "body")).isEqualTo("안녕하세요");
@@ -128,7 +128,7 @@ class FcmPushSenderTest {
     @Test
     @SuppressWarnings("unchecked")
     void iosAlertAndDataShareTheSameUnicodeSafePreview() throws Exception {
-        sender.sendIosChat("ios-fid", 12L, 34L, "가".repeat(119) + "😀끝");
+        sender.sendIosChat("ios-fid", 12L, 34L, "가".repeat(119) + "😀끝", 1L);
         Message message = sentMessage();
         Object apns = ReflectionTestUtils.getField(message, "apnsConfig");
         Map<String, Object> payload = (Map<String, Object>) ReflectionTestUtils.getField(apns, "payload");
@@ -146,7 +146,7 @@ class FcmPushSenderTest {
         var failure = mock(FirebaseMessagingException.class);
         when(failure.getMessagingErrorCode()).thenReturn(code);
         when(messaging.send(any(Message.class))).thenThrow(failure);
-        assertThat(sender.sendIosChat("ios-fid", 12L, 34L, "hello")).isEqualTo(expected);
+        assertThat(sender.sendIosChat("ios-fid", 12L, 34L, "hello", 1L)).isEqualTo(expected);
         verify(messaging, times(1)).send(any(Message.class));
     }
 

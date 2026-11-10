@@ -175,13 +175,21 @@ docker rm -f finders-ai-check
 Run these commands from the server repository root. The smoke test calls the real
 HTTP API on container loopback, using synthetic text and an in-memory PNG. No
 host model directory, published port, database or external network is required.
-The model-free `runtime` build target remains available for development with
-existing read-only model caches; it is not the published home-server image.
+A model-free image for development with an existing read-only model cache is
+built with `--build-arg APP_BASE=dependencies`; it is not the published home-server image.
 
-`publish-ai.yml` builds and tests the bundled `linux/amd64` image before publishing
-it to `ghcr.io/ku-404-finders/finders-ai-service`. Deployment uses the returned
-digest. Pull requests run lightweight tests without downloading pretrained
-models. See [`docs/ai-home-rollout.md`](../docs/ai-home-rollout.md) for publishing,
+The `APP_BASE` build argument selects the base of the application layers. It
+defaults to the local `models` stage (libraries plus pinned weights). CI passes
+the published `ghcr.io/ku-404-finders/finders-ai-models@sha256:...` base instead,
+so only `app/` and the smoke script are rebuilt per push.
+
+`publish-ai.yml` stacks the application on that base, pushes the result to
+`ghcr.io/ku-404-finders/finders-ai-service` as a candidate, pulls it back for the
+offline smoke test and tags only a passing digest for deployment. Pushes that do
+not change the image sources reuse the previously verified digest. Pull requests
+run lightweight tests without downloading pretrained models. See
+[`docs/ci-ai-image.md`](../docs/ci-ai-image.md) for the build pipeline and
+[`docs/ai-home-rollout.md`](../docs/ai-home-rollout.md) for publishing,
 GitHub permissions and the separately approved first home-server activation.
 
 For a native setup, install `requirements.txt` and `requirements-models.txt` in a

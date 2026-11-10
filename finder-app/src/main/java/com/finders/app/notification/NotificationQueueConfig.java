@@ -1,6 +1,7 @@
 package com.finders.app.notification;
 
 import com.finders.domain.block.UserBlockService;
+import com.finders.domain.chat.ChatMessageRepository;
 import com.finders.domain.notification.*;
 import com.finders.domain.push.service.PushTargets;
 import com.finders.external.push.FcmPushSender;
@@ -26,7 +27,7 @@ public class NotificationQueueConfig {
     }
 
     @Bean
-    public NotificationWorker notificationWorker(NotificationStore store, PushTargets targets,
+    public NotificationWorker notificationWorker(NotificationStore store, ChatMessageRepository messages, PushTargets targets,
             UserBlockService blocks, ObjectProvider<FcmPushSender> sender,
             NotificationSettingsStore settings, ChatPresence presence,
             NotificationSchemaBootstrap.NotificationSchemaReady schema,
@@ -34,7 +35,7 @@ public class NotificationQueueConfig {
             @Value("${notifications.lease-seconds:300}") int lease,
             @Value("${notifications.event-attempts:5}") int eventAttempts,
             @Value("${notifications.delivery-attempts:3}") int deliveryAttempts) {
-        return new NotificationWorker(store, targets, blocks, sender::getIfAvailable,
+        return new NotificationWorker(store, messages, targets, blocks, sender::getIfAvailable,
                 new NotificationWorker.Options(batch, lease, eventAttempts, deliveryAttempts), settings, presence::watching);
     }
 

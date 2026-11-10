@@ -82,6 +82,7 @@ class NotificationPersistenceTest {
     @Autowired NotificationInbox inbox;
     @Autowired NotificationSettingsStore settings;
     @Autowired ChatService chats;
+    @Autowired ChatMessageRepository messages;
     @Autowired PushTargets targets;
     @Autowired UserBlockService blocks;
     @Autowired UserWithdrawalService withdrawals;
@@ -135,7 +136,7 @@ class NotificationPersistenceTest {
         assertThat(count("chat_messages")).isEqualTo(1);
         assertThat(count("notification_events")).isEqualTo(1);
         new TransactionTemplate(manager).executeWithoutResult(status -> store.appendChat(
-                new ChatMessageSent(message.id(), roomId, senderId, recipientId, "hello")));
+                new ChatMessageSent(message.id(), roomId, senderId, recipientId, "hello", 1L)));
         assertThat(count("notification_events")).isEqualTo(1);
         Event event = store.claimEvent(5, 300).orElseThrow();
         assertThat(store.materialize(event)).isTrue();
@@ -151,7 +152,7 @@ class NotificationPersistenceTest {
     }
 
     @Test void cannotRecordOutsideSourceTransaction() {
-        assertThatThrownBy(() -> store.appendChat(new ChatMessageSent(1L, roomId, senderId, recipientId, "hello")))
+        assertThatThrownBy(() -> store.appendChat(new ChatMessageSent(1L, roomId, senderId, recipientId, "hello", 1L)))
                 .isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
     }
 
@@ -243,7 +244,7 @@ class NotificationPersistenceTest {
         expire("notification_events", abandoned.id());
         var sender = mock(FcmPushSender.class);
         when(sender.sendChat(anyString(), anyLong(), anyLong(), anyString(), anyString())).thenReturn(FcmPushSender.SendResult.SENT);
-        var restarted = new NotificationWorker(store, targets, blocks, () -> sender,
+        var restarted = new NotificationWorker(store, messages, targets, blocks, () -> sender,
                 new NotificationWorker.Options(20, 300, 5, 3), settings, (user, room) -> false);
         restarted.processEvents();
         Delivery inFlight = store.claimDelivery(3, 300).orElseThrow();

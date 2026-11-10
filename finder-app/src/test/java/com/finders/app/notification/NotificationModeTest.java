@@ -2,6 +2,7 @@ package com.finders.app.notification;
 
 import com.finders.app.push.*;
 import com.finders.domain.block.UserBlockService;
+import com.finders.domain.chat.ChatMessageRepository;
 import com.finders.domain.notification.*;
 import com.finders.domain.notification.NotificationWork.Delivery;
 import com.finders.domain.push.domain.PushPlatform;
@@ -37,6 +38,7 @@ class NotificationModeTest {
             return mock(com.finders.external.redis.service.ChatPresence.class);
         }
         @Bean NotificationStore store() { return mock(NotificationStore.class); }
+        @Bean ChatMessageRepository messages() { return mock(ChatMessageRepository.class); }
         @Bean PushTargets targets() { return mock(PushTargets.class); }
         @Bean UserBlockService blocks() { return mock(UserBlockService.class); }
         @Bean NotificationSchemaBootstrap.NotificationSchemaReady schema() {

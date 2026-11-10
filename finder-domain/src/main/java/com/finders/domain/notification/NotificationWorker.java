@@ -1,6 +1,7 @@
 package com.finders.domain.notification;
 
 import com.finders.domain.block.UserBlockService;
+import com.finders.domain.chat.ChatMessageRepository;
 import com.finders.domain.notification.NotificationWork.*;
 import com.finders.domain.push.service.PushTargets;
 import com.finders.external.push.FcmPushSender;
@@ -16,6 +17,7 @@ import java.util.function.Supplier;
 @Slf4j
 public class NotificationWorker {
     private final NotificationStore store;
+    private final ChatMessageRepository messages;
     private final PushTargets targets;
     private final UserBlockService blocks;
     private final Supplier<FcmPushSender> sender;
@@ -32,10 +34,11 @@ public class NotificationWorker {
         }
     }
 
-    public NotificationWorker(NotificationStore store, PushTargets targets, UserBlockService blocks,
+    public NotificationWorker(NotificationStore store, ChatMessageRepository messages, PushTargets targets, UserBlockService blocks,
                               Supplier<FcmPushSender> sender, Options options,
                               NotificationSettingsStore settings, BiPredicate<Long, Long> watching) {
         this.store = store;
+        this.messages = messages;
         this.targets = targets;
         this.blocks = blocks;
         this.sender = sender;
@@ -89,7 +92,8 @@ public class NotificationWorker {
                 }
                 var result = switch (job.platform()) {
                     case ANDROID -> push.sendChat(job.installationId(), job.roomId(), job.messageId(), job.title(), job.body());
-                    case IOS -> push.sendIosChat(job.installationId(), job.roomId(), job.messageId(), job.title(), job.body());
+                    case IOS -> push.sendIosChat(job.installationId(), job.roomId(), job.messageId(),
+                            job.title(), job.body(), messages.countUnreadForUser(job.recipientId()));
                 };
                 switch (result) {
                     case SENT -> store.finishDelivery(job, Outcome.SENT);

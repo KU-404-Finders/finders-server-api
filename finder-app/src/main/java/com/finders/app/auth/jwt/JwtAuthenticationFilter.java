@@ -14,13 +14,13 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.Collections;
 
 @Component
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtProvider jwtProvider;
+    private final com.finders.domain.user.repository.UserRepository users;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
@@ -37,10 +37,26 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 // 3. 토큰에서 이메일 추출
                 String email = jwtProvider.getEmailFromToken(jwt);
 
-                // 4. Spring Security에게 인증되었다고 알려주기 위한 객체 생성
-                // (현재는 권한(Role) 시스템이 없으므로 빈 리스트를 넣습니다)
+                var user = users.findByEmail(email).orElse(null);
+                if (user == null) {
+                    SecurityContextHolder.clearContext();
+                    response.setStatus(403);
+                    response.setContentType("application/json;charset=UTF-8");
+                    response.getWriter().write("{\"success\":false,\"message\":\"유효하지 않은 계정입니다.\"}");
+                    return;
+                }
+                if (user.isSuspended()) {
+                    SecurityContextHolder.clearContext();
+                    response.setStatus(403);
+                    response.setContentType("application/json;charset=UTF-8");
+                    response.getWriter().write("{\"success\":false,\"message\":\"이용이 제한된 계정입니다.\"}");
+                    return;
+                }
+
+                // Resolve current role from DB so old tokens cannot retain revoked privileges.
                 UsernamePasswordAuthenticationToken authentication =
-                        new UsernamePasswordAuthenticationToken(email, null, Collections.emptyList());
+                        new UsernamePasswordAuthenticationToken(email, null, java.util.List.of(
+                                new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_" + user.getRole().name())));
 
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
 
@@ -49,6 +65,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 request.setAttribute(AccessLogAttributes.AUTHENTICATED_USER, email);
             }
         } catch (Exception ex) {
+            SecurityContextHolder.clearContext();
             // 토큰 검증 실패 시 로그만 남기고 다음 필터로 넘깁니다. (인증되지 않은 상태로 처리됨)
             logger.error("Security Context에 인증 정보를 설정할 수 없습니다.", ex);
         }

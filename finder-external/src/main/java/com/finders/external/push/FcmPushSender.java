@@ -46,11 +46,13 @@ public class FcmPushSender {
         return send(message);
     }
 
-    public SendResult sendIosChat(String installationId, Long roomId, Long messageId, String content) {
-        return sendIosChat(installationId, roomId, messageId, "새 채팅 메시지", content);
+    public SendResult sendIosChat(String installationId, Long roomId, Long messageId, String content,
+                                  long unreadCount) {
+        return sendIosChat(installationId, roomId, messageId, "새 채팅 메시지", content, unreadCount);
     }
 
-    public SendResult sendIosChat(String installationId, Long roomId, Long messageId, String title, String content) {
+    public SendResult sendIosChat(String installationId, Long roomId, Long messageId, String title, String content,
+                                  long unreadCount) {
         Message message = chatMessage(installationId, roomId, messageId, title, content)
                 .setApnsConfig(ApnsConfig.builder()
                         .putHeader("apns-push-type", "alert")
@@ -61,6 +63,8 @@ public class FcmPushSender {
                                         .setBody(preview(content))
                                         .build())
                                 .setSound("default")
+                                // iOS shows the number as sent (no increment); clamp to a sane range.
+                                .setBadge((int) Math.max(0, Math.min(unreadCount, 9999)))
                                 .build())
                         .build())
                 .build();

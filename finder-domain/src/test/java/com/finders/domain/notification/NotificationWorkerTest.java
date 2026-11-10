@@ -1,6 +1,7 @@
 package com.finders.domain.notification;
 
 import com.finders.domain.block.UserBlockService;
+import com.finders.domain.chat.ChatMessageRepository;
 import com.finders.domain.notification.NotificationWork.*;
 import com.finders.domain.push.domain.PushPlatform;
 import com.finders.domain.push.service.PushTargets;
@@ -18,13 +19,14 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class NotificationWorkerTest {
+    private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
     private final NotificationStore store = mock(NotificationStore.class);
     private final PushTargets targets = mock(PushTargets.class);
     private final UserBlockService blocks = mock(UserBlockService.class);
     private final FcmPushSender sender = mock(FcmPushSender.class);
     private final NotificationWorker.Options options = new NotificationWorker.Options(2, 300, 5, 3);
     private final NotificationSettingsStore settings = mock(NotificationSettingsStore.class);
-    private final NotificationWorker worker = new NotificationWorker(store, targets, blocks, () -> sender, options, settings, (user, room) -> false);
+    private final NotificationWorker worker = new NotificationWorker(store, messages, targets, blocks, () -> sender, options, settings, (user, room) -> false);
     private final Event event = new Event(UUID.randomUUID(), UUID.randomUUID(), 1, 1L, 2L,
             10L, 20L, "새 채팅 메시지", "hello");
 
@@ -46,13 +48,13 @@ class NotificationWorkerTest {
 
     @Test void inboxCreationDoesNotRequireFirebase() {
         when(store.claimEvent(5, 300)).thenReturn(Optional.of(event), Optional.empty());
-        new NotificationWorker(store, targets, blocks, () -> null, options, settings, (user, room) -> false).processEvents();
+        new NotificationWorker(store, messages, targets, blocks, () -> null, options, settings, (user, room) -> false).processEvents();
         verify(store).materialize(event);
         verifyNoInteractions(sender);
     }
 
     @Test void disabledPushDoesNotClaimOrConsumeDeliveryAttempts() {
-        new NotificationWorker(store, targets, blocks, () -> null, options, settings, (user, room) -> false).processDeliveries();
+        new NotificationWorker(store, messages, targets, blocks, () -> null, options, settings, (user, room) -> false).processDeliveries();
         verifyNoInteractions(store, targets, blocks, sender);
     }
 
@@ -76,13 +78,14 @@ class NotificationWorkerTest {
         Delivery job = job(platform);
         queue(job);
         when(sender.sendChat(anyString(), anyLong(), anyLong(), anyString(), anyString())).thenReturn(FcmPushSender.SendResult.SENT);
-        when(sender.sendIosChat(anyString(), anyLong(), anyLong(), anyString(), anyString())).thenReturn(FcmPushSender.SendResult.SENT);
+        when(sender.sendIosChat(anyString(), anyLong(), anyLong(), anyString(), anyString(), anyLong())).thenReturn(FcmPushSender.SendResult.SENT);
+        when(messages.countUnreadForUser(job.recipientId())).thenReturn(7L);
         worker.processDeliveries();
         if (platform == PushPlatform.ANDROID) {
             verify(sender).sendChat("test-fid", 10L, 20L, "새 채팅 메시지", "hello");
-            verify(sender, never()).sendIosChat(anyString(), anyLong(), anyLong(), anyString(), anyString());
+            verify(sender, never()).sendIosChat(anyString(), anyLong(), anyLong(), anyString(), anyString(), anyLong());
         } else {
-            verify(sender).sendIosChat("test-fid", 10L, 20L, "새 채팅 메시지", "hello");
+            verify(sender).sendIosChat("test-fid", 10L, 20L, "새 채팅 메시지", "hello", 7L);
             verify(sender, never()).sendChat(anyString(), anyLong(), anyLong(), anyString(), anyString());
         }
         verify(store).finishDelivery(job, Outcome.SENT);
@@ -132,7 +135,7 @@ class NotificationWorkerTest {
         when(targets.isCurrent(any())).thenReturn(true);
         when(store.authorizeChatDelivery(any())).thenReturn(true);
         when(sender.sendChat(anyString(), anyLong(), anyLong(), anyString(), anyString())).thenThrow(new IllegalStateException("test"));
-        when(sender.sendIosChat(anyString(), anyLong(), anyLong(), anyString(), anyString())).thenReturn(FcmPushSender.SendResult.SENT);
+        when(sender.sendIosChat(anyString(), anyLong(), anyLong(), anyString(), anyString(), anyLong())).thenReturn(FcmPushSender.SendResult.SENT);
         worker.processDeliveries();
         verify(store).failDelivery(first, 3);
         verify(store).finishDelivery(second, Outcome.SENT);
@@ -141,7 +144,7 @@ class NotificationWorkerTest {
     @Test void watchingRoomCancelsPushBeforeDeliveryEligibilityCheck() {
         Delivery job = job(PushPlatform.ANDROID);
         queue(job);
-        new NotificationWorker(store, targets, blocks, () -> sender, options, settings,
+        new NotificationWorker(store, messages, targets, blocks, () -> sender, options, settings,
                 (user, room) -> user.equals(job.recipientId()) && room.equals(job.roomId())).processDeliveries();
         verify(store).finishDelivery(job, Outcome.CANCELLED);
         verify(store, never()).authorizeChatDelivery(any());

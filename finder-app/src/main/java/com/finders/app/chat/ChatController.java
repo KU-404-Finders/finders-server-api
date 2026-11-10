@@ -49,6 +49,13 @@ public class ChatController {
         return ApiResponse.success(chats.list(principal.getName(), page), "채팅방 목록");
     }
 
+    @GetMapping("/api/v1/chat/rooms/{roomId}")
+    @Operation(summary = "채팅방 단건 조회", description = "참여자만 조회 가능. 게시물 제목·상대 이름·본인의 미읽음 개수를 반환하며 읽음 처리나 재입장은 수행하지 않습니다.")
+    @ResponseBody
+    public ApiResponse<ChatService.RoomView> detail(Principal principal, @PathVariable Long roomId) {
+        return ApiResponse.success(chats.detail(roomId, principal.getName()), "채팅방 상세");
+    }
+
     @DeleteMapping("/api/v1/chat/rooms/{roomId}/membership")
     @ResponseBody
     public ApiResponse<Void> leave(Principal principal, @PathVariable Long roomId) {

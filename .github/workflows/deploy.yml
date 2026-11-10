@@ -9,6 +9,10 @@ on:
         description: 'Deploy to the prepared home server (also requires FINDERS_DEPLOY_ENABLED=true)'
         type: boolean
         default: false
+      rebuild_ai:
+        description: 'Rebuild and re-verify the AI image even if its sources are unchanged'
+        type: boolean
+        default: false
 
 concurrency:
   group: finders-home-release
@@ -71,8 +75,11 @@ jobs:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: echo "image=${IMAGE}@${DIGEST}" >> "$GITHUB_OUTPUT"
 
+  # Reuses the already verified AI image when nothing under ai-service changed; see docs/ci-ai-image.md.
   publish-ai:
     uses: ./.github/workflows/publish-ai.yml
+    with:
+      rebuild: ${{ inputs.rebuild_ai == true }}
 
   deploy:
     needs: [build-and-push, publish-ai]

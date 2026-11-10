@@ -8,6 +8,12 @@ public record LoginResponse(
         String accessToken,
 
         @Schema(description = "Access Token 재발급용 Refresh Token (수명: 김)")
-        String refreshToken
+        String refreshToken,
+        Long userId,
+        String role,
+        boolean admin
 ) {
+    public LoginResponse(String accessToken, String refreshToken) {
+        this(accessToken, refreshToken, null, null, false);
+    }
 }

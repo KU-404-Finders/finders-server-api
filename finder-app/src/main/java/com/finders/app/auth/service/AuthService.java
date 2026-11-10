@@ -33,6 +33,7 @@ public class AuthService {
         if (!passwordEncoder.matches(request.password(), user.getPassword())) {
             throw new IllegalArgumentException("비밀번호가 일치하지 않습니다.");
         }
+        requireActive(user);
 
         // 3. Tokens 발급
         String accessToken = jwtProvider.createAccessToken(user.getEmail());
@@ -42,7 +43,8 @@ public class AuthService {
         // 키 값을 "RT:이메일" 형태로 구성하여 나중에 재발급이나 로그아웃 시 쉽게 찾을 수 있게 합니다.
         redisService.setValues("RT:" + user.getEmail(), refreshToken, Duration.ofDays(14));
 
-        return new LoginResponse(accessToken, refreshToken);
+        return new LoginResponse(accessToken, refreshToken, user.getId(), user.getRole().name(),
+                user.getRole() == com.finders.domain.user.domain.UserRole.ADMIN);
     }
 
     @Transactional
@@ -58,6 +60,9 @@ public class AuthService {
         }
 
         String email = jwtProvider.getEmailFromToken(refreshToken);
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 회원입니다."));
+        requireActive(user);
         String redisKey = "RT:" + email;
         String savedRefreshToken = redisService.getValues(redisKey);
 
@@ -73,7 +78,13 @@ public class AuthService {
             throw new IllegalArgumentException("리프레시 토큰이 만료되었거나 유효하지 않습니다.");
         }
 
-        return new LoginResponse(newAccessToken, newRefreshToken);
+        return new LoginResponse(newAccessToken, newRefreshToken, user.getId(), user.getRole().name(),
+                user.getRole() == com.finders.domain.user.domain.UserRole.ADMIN);
+    }
+
+    private void requireActive(User user) {
+        if (user.isSuspended()) throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.FORBIDDEN, "이용이 제한된 계정입니다.");
     }
 
     public void logout(String email) {
