@@ -7,6 +7,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "push", name = "enabled", havingValue = "true")
+@org.springframework.boot.autoconfigure.condition.ConditionalOnExpression("!${notifications.enabled:false}")
 public class ChatPushConfig {
     @Bean
     public ThreadPoolTaskScheduler chatPushScheduler() {

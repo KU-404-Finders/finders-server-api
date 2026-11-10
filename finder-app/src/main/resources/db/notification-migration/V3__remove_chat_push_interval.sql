@@ -1,0 +1,1 @@
+DROP TABLE notification_chat_push_gates;

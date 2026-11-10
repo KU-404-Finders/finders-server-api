@@ -1,5 +1,9 @@
 # 새 채팅 푸시 알림
 
+이 문서의 메모리 기반 흐름은 기본/기존 모드의 동작이다.
+[DB 기반 알림 처리](notification-queue.md)는 별도 설정으로 활성화하며,
+[알림 확장 설계](notification-design.md)에 단계별 범위와 앱 작업 보류사항을 정리한다.
+
 ## 범위와 흐름
 
 기기 등록·해제와 새 채팅 알림을 지원한다. 댓글·매칭 결과 알림과 앱 내 알림 목록은 포함하지 않는다.
@@ -44,10 +48,11 @@ Android의 `SERVER_SYNC_ENABLED` 활성화 및 같은 서버/Firebase 프로젝�
 iOS에도 동일한 data 필드(`type`, `roomId`, `messageId`, `title`, `body`)를 전달하고,
 추가로 APNs `aps.alert.title/body`, `aps.sound=default`, `apns-push-type=alert`, `apns-priority=10`을 지정한다.
 백그라운드의 표시용 알림이며 silent/background-only push가 아니다. `aps.badge`에는 받는 사람의 전체
-미읽음 메시지 수(이 메시지 포함, `ChatMessageRepository.countUnreadForUser`)를 넣어 앱 아이콘 배지로 쓴다.
+미읽음 메시지 수(`ChatMessageRepository.countUnreadForUser`)를 넣어 앱 아이콘 배지로 쓴다.
 읽음 처리 뒤에는 서버가 배지를 다시 보내지 않으므로, 앱이 실행 중일 때 목록의 `unreadMessageCount`
 합계로 아이콘 배지를 맞추는 것은 iOS 앱 담당이다.
-클릭 시 `userInfo`의 `type=CHAT`, `roomId`로 이동하고, 포그라운드 표시 여부와 중복 제거는 iOS 앱에서 처리한다.
+클릭 시 `userInfo`의 `type=CHAT`, `roomId`로 이동하고, 포그라운드 표시 여부는 iOS 앱에서 처리한다.
+DB 큐는 발송 시점에 미읽음 메시지 수를 다시 조회한다. Android/iOS의 중복 표시 제거는 추후 개발로 보류한다.
 
 - Android와 같은 Firebase 프로젝트에 iOS 앱을 등록하고 APNs 인증 키를 연결한다.
 - 앱에서 FID 기반 FCM 등록을 완료한 콜백의 식별자를 보낸다. APNs device token이나

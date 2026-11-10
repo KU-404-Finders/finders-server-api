@@ -28,6 +28,9 @@ class ChatBrokerIntegrationTest {
         @Bean JwtProvider jwtProvider() {
             return new JwtProvider("test-only-secret-with-at-least-thirty-two-bytes", 3600, 7200);
         }
+        @Bean com.finders.external.redis.service.ChatPresence presence() {
+            return mock(com.finders.external.redis.service.ChatPresence.class);
+        }
         @Bean ChatService chatService() { return mock(ChatService.class); }
     }
 

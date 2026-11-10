@@ -20,6 +20,7 @@ import java.util.concurrent.Semaphore;
 @Component
 @Slf4j
 @ConditionalOnProperty(prefix = "push", name = "enabled", havingValue = "true")
+@org.springframework.boot.autoconfigure.condition.ConditionalOnExpression("!${notifications.enabled:false}")
 public class ChatPushListener {
     private final PushTargets targets;
     private final FcmPushSender sender;

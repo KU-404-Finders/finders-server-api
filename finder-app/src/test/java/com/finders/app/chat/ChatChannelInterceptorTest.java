@@ -14,7 +14,9 @@ import static org.mockito.Mockito.*;
 class ChatChannelInterceptorTest {
     private final JwtProvider jwt = new JwtProvider("test-only-secret-with-at-least-thirty-two-bytes", 3600, 7200);
     private final ChatService chats = mock(ChatService.class);
-    private final ChatChannelInterceptor interceptor = new ChatChannelInterceptor(jwt, chats);
+    private final com.finders.external.redis.service.ChatPresence presence =
+            mock(com.finders.external.redis.service.ChatPresence.class);
+    private final ChatChannelInterceptor interceptor = new ChatChannelInterceptor(jwt, chats, presence);
 
     private Message<byte[]> frame(StompHeaderAccessor accessor) {
         accessor.setLeaveMutable(true);
@@ -75,6 +77,32 @@ class ChatChannelInterceptorTest {
         assertThat(interceptor.validDelivery("a", "fresh")).isFalse();
         assertThat(interceptor.validDelivery("a", "room-list")).isFalse();
         assertThatThrownBy(() -> interceptor.preSend(frame(fresh), null)).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test void onlyMessageSubscriptionsRenewPresenceAndUnsubscribeStopsRenewal() {
+        when(chats.requireMember(2L, "alice@example.com")).thenReturn(7L);
+        var connect = StompHeaderAccessor.create(StompCommand.CONNECT);
+        connect.setSessionId("presence-session");
+        connect.setNativeHeader("Authorization", "Bearer " + jwt.createAccessToken("alice@example.com"));
+        interceptor.preSend(frame(connect), null);
+        for (String id : new String[]{"read", "messages"}) {
+            var sub = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+            sub.setSessionId("presence-session");
+            sub.setUser(connect.getUser());
+            sub.setSubscriptionId(id);
+            sub.setDestination("/topic/chat/rooms/2" + (id.equals("read") ? "/read" : ""));
+            interceptor.preSend(frame(sub), null);
+        }
+        var lease = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(presence).renew(eq(7L), eq(2L), lease.capture());
+        var unsubscribe = StompHeaderAccessor.create(StompCommand.UNSUBSCRIBE);
+        unsubscribe.setSessionId("presence-session");
+        unsubscribe.setUser(connect.getUser());
+        unsubscribe.setSubscriptionId("messages");
+        interceptor.preSend(frame(unsubscribe), null);
+        interceptor.renewPresence();
+        verify(presence).remove(7L, 2L, lease.getValue());
+        verifyNoMoreInteractions(presence);
     }
 
     @Test void rejectsRefreshToken() {

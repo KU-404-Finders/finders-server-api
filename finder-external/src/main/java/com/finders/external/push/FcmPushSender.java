@@ -31,7 +31,11 @@ public class FcmPushSender {
             Long messageId,
             String content
     ) {
-        Message message = chatMessage(installationId, roomId, messageId, content)
+        return sendChat(installationId, roomId, messageId, "새 채팅 메시지", content);
+    }
+
+    public SendResult sendChat(String installationId, Long roomId, Long messageId, String title, String content) {
+        Message message = chatMessage(installationId, roomId, messageId, title, content)
                 .setAndroidConfig(
                         AndroidConfig.builder()
                                 .setPriority(AndroidConfig.Priority.HIGH)
@@ -42,16 +46,20 @@ public class FcmPushSender {
         return send(message);
     }
 
-    /** @param unreadCount the recipient's unread total including this message; shown as the app icon badge. */
     public SendResult sendIosChat(String installationId, Long roomId, Long messageId, String content,
                                   long unreadCount) {
-        Message message = chatMessage(installationId, roomId, messageId, content)
+        return sendIosChat(installationId, roomId, messageId, "새 채팅 메시지", content, unreadCount);
+    }
+
+    public SendResult sendIosChat(String installationId, Long roomId, Long messageId, String title, String content,
+                                  long unreadCount) {
+        Message message = chatMessage(installationId, roomId, messageId, title, content)
                 .setApnsConfig(ApnsConfig.builder()
                         .putHeader("apns-push-type", "alert")
                         .putHeader("apns-priority", "10")
                         .setAps(Aps.builder()
                                 .setAlert(ApsAlert.builder()
-                                        .setTitle("새 채팅 메시지")
+                                        .setTitle(title)
                                         .setBody(preview(content))
                                         .build())
                                 .setSound("default")
@@ -63,13 +71,13 @@ public class FcmPushSender {
         return send(message);
     }
 
-    private Message.Builder chatMessage(String installationId, Long roomId, Long messageId, String content) {
+    private Message.Builder chatMessage(String installationId, Long roomId, Long messageId, String title, String content) {
         return Message.builder()
                 .setFid(installationId)
                 .putData("type", "CHAT")
                 .putData("roomId", roomId.toString())
                 .putData("messageId", messageId.toString())
-                .putData("title", "새 채팅 메시지")
+                .putData("title", title)
                 .putData("body", preview(content));
     }
 

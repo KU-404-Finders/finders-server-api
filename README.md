@@ -4,6 +4,7 @@
 Spring Boot 멀티 모듈 · 로컬 실행: **JDK 21**, **Docker**(PostgreSQL + Redis).
 
 새 채팅 푸시의 API 계약, Firebase 설정, 재시도 및 실기기 검증은 [푸시 알림 문서](docs/push-notifications.md)를 참고하세요.
+DB 기반 사건 저장과 복구 가능한 발송 워커의 opt-in 설정은 [알림 큐 문서](docs/notification-queue.md)에 있습니다.
 
 | 모듈 | 역할 |
 |------|------|

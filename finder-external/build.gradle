@@ -25,6 +25,9 @@ bootJar { enabled = false }
 jar { enabled = true }
 // Opt-in local image regressions must execute when their fixture is requested.
 tasks.named('test') {
+    def notificationRedis = providers.environmentVariable('NOTIFICATION_TEST_REDIS_PORT').map { !it.isBlank() }.orElse(false)
+    inputs.property('notificationRedisTests', notificationRedis)
+    outputs.upToDateWhen { !notificationRedis.get() }
     def referenceWebp = providers.environmentVariable('FINDERS_REFERENCE_WEBP_FILE').map { !it.isBlank() }.orElse(false)
     def referenceJpegs = providers.environmentVariable('FINDERS_REFERENCE_IMAGE_DIR').map { !it.isBlank() }.orElse(false)
     inputs.property('referenceWebpFixture', referenceWebp)
