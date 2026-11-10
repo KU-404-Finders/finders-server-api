@@ -76,3 +76,13 @@ push:
   enabled: ${FINDERS_PUSH_ENABLED:false}
   firebase:
     project-id: ${FIREBASE_PROJECT_ID:}
+
+# Explicit opt-in: migrates a separate notification schema history before recording chat events.
+notifications:
+  enabled: ${FINDERS_NOTIFICATIONS_ENABLED:false}
+  batch-size: 20
+  lease-seconds: 300
+  event-attempts: 5
+  delivery-attempts: 3
+  poll-delay-ms: 1000
+  initial-delay-ms: 10000

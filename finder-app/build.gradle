@@ -18,3 +18,9 @@ dependencies {
 // 이 모듈만 실행 가능한 JAR(bootJar)를 생성합니다.
 bootJar { enabled = true }
 jar { enabled = false }
+
+tasks.named('test') {
+    def notificationDatabase = providers.environmentVariable('NOTIFICATION_TEST_JDBC_URL').map { !it.isBlank() }.orElse(false)
+    inputs.property('notificationDatabaseTests', notificationDatabase)
+    outputs.upToDateWhen { !notificationDatabase.get() }
+}

@@ -90,7 +90,9 @@ public class ChatService {
             throw new IllegalArgumentException("이 채팅방에 존재하는 메시지 ID가 필요합니다.");
         }
         // Never regress on duplicate/delayed requests from another device.
-        return new ReadReceipt(roomId, userId, room.advanceRead(userId, lastReadMessageId));
+        Long through = room.advanceRead(userId, lastReadMessageId);
+        events.publishEvent(new ChatMessageRead(roomId, userId, through));
+        return new ReadReceipt(roomId, userId, through);
     }
 
     @Transactional
