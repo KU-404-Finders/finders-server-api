@@ -66,6 +66,9 @@ services:
       - "traefik.http.routers.finders.tls=true"
       - "traefik.http.routers.finders.tls.certresolver=cloudflare"
       - "traefik.http.services.finders.loadbalancer.server.port=8080"
+      - "logging=enabled"
+      - "logging.service=finders"
+      - "logging.environment=prod"
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8080/actuator/health || exit 1"]
       interval: 10s
