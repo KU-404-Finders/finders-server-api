@@ -33,15 +33,18 @@ public class AuthService {
         if (!passwordEncoder.matches(request.password(), user.getPassword())) {
             throw new IllegalArgumentException("비밀번호가 일치하지 않습니다.");
         }
-        requireActive(user);
+        if (user.isSuspended()) {
+            return new LoginResponse(null, null, user.getId(), null, false, true,
+                    jwtProvider.createWithdrawalToken(user.getEmail(), user.getId()));
+        }
 
         // 3. Tokens 발급
-        String accessToken = jwtProvider.createAccessToken(user.getEmail());
-        String refreshToken = jwtProvider.createRefreshToken(user.getEmail());
+        String accessToken = jwtProvider.createAccessToken(user.getEmail(), user.getId());
+        String refreshToken = jwtProvider.createRefreshToken(user.getEmail(), user.getId());
 
         // 4. Refresh Token을 Redis에 저장 (만료 시간: 14일)
-        // 키 값을 "RT:이메일" 형태로 구성하여 나중에 재발급이나 로그아웃 시 쉽게 찾을 수 있게 합니다.
-        redisService.setValues("RT:" + user.getEmail(), refreshToken, Duration.ofDays(14));
+        // 회원 ID별로 보관해 재가입 계정과 기존 계정의 토큰을 분리합니다.
+        redisService.setValues("RT:USER:" + user.getId(), refreshToken, Duration.ofDays(14));
 
         return new LoginResponse(accessToken, refreshToken, user.getId(), user.getRole().name(),
                 user.getRole() == com.finders.domain.user.domain.UserRole.ADMIN);
@@ -62,16 +65,19 @@ public class AuthService {
         String email = jwtProvider.getEmailFromToken(refreshToken);
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 회원입니다."));
+        if (!user.getId().equals(jwtProvider.getUserIdFromToken(refreshToken))) {
+            throw new IllegalArgumentException("유효하지 않은 계정의 토큰입니다.");
+        }
         requireActive(user);
-        String redisKey = "RT:" + email;
+        String redisKey = "RT:USER:" + user.getId();
         String savedRefreshToken = redisService.getValues(redisKey);
 
         if (savedRefreshToken == null || !savedRefreshToken.equals(refreshToken)) {
             throw new IllegalArgumentException("리프레시 토큰이 만료되었거나 유효하지 않습니다.");
         }
 
-        String newAccessToken = jwtProvider.createAccessToken(email);
-        String newRefreshToken = jwtProvider.createRefreshToken(email);
+        String newAccessToken = jwtProvider.createAccessToken(email, user.getId());
+        String newRefreshToken = jwtProvider.createRefreshToken(email, user.getId());
 
         // 비밀번호 재설정/로그아웃이 토큰을 삭제한 뒤 재발급이 되살리는 경합을 방지한다.
         if (!redisService.replaceIfMatches(redisKey, refreshToken, newRefreshToken, Duration.ofDays(14))) {
@@ -87,7 +93,7 @@ public class AuthService {
                 org.springframework.http.HttpStatus.FORBIDDEN, "이용이 제한된 계정입니다.");
     }
 
-    public void logout(String email) {
-        redisService.deleteValues("RT:" + email);
+    public void logout(Long userId) {
+        redisService.deleteValues("RT:USER:" + userId);
     }
 }

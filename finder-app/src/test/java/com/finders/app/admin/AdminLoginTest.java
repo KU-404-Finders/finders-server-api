@@ -22,13 +22,19 @@ class AdminLoginTest {
     @Test void loginReturnsRoleAndSuspensionAlsoBlocksRefresh() {
         var user = User.builder().email("admin@example.com").name("관리자")
                 .password(encoder.encode("test-password-123")).role(UserRole.ADMIN).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(user, "id", 1L);
         when(users.findByEmail(user.getEmail())).thenReturn(Optional.of(user));
         var result = auth.login(new LoginRequest(user.getEmail(), "test-password-123"));
         assertThat(result.admin()).isTrue(); assertThat(result.role()).isEqualTo("ADMIN");
         assertThat(jwt.isAccessToken(result.accessToken())).isTrue();
         user.setSuspension(true, "test");
-        assertThatThrownBy(() -> auth.login(new LoginRequest(user.getEmail(), "test-password-123")))
-                .isInstanceOf(ResponseStatusException.class);
+        var suspended = auth.login(new LoginRequest(user.getEmail(), "test-password-123"));
+        assertThat(suspended.suspended()).isTrue();
+        assertThat(suspended.accessToken()).isNull();
+        assertThat(suspended.refreshToken()).isNull();
+        assertThat(jwt.isWithdrawalToken(suspended.withdrawalToken())).isTrue();
+        assertThatThrownBy(() -> auth.login(new LoginRequest(user.getEmail(), "wrong-password")))
+                .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> auth.reissue(new ReissueRequest(result.refreshToken())))
                 .isInstanceOf(ResponseStatusException.class);
     }

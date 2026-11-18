@@ -20,7 +20,6 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -34,7 +33,7 @@ public class AuthController {
 
     private final AuthService authService;
 
-    @Operation(summary = "로그인", description = "이메일과 비밀번호로 로그인하고 Access/Refresh Token을 발급합니다. 인증 불필요.")
+    @Operation(summary = "로그인", description = "이메일과 비밀번호로 로그인합니다. 정지 계정도 비밀번호 확인 후 403 응답의 data에 suspended=true와 5분짜리 withdrawalToken을 반환하며 Access/Refresh Token은 발급하지 않습니다.")
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(
                     responseCode = "200",
@@ -68,9 +67,15 @@ public class AuthController {
                     )
             )
     })
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "이용 정지: 비밀번호 검증 후 탈퇴 전용 토큰만 반환",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ApiResponseLoginResponseDoc.class),
+                    examples = @ExampleObject(value = "{\"success\":false,\"message\":\"이용이 정지된 계정입니다.\",\"data\":{\"userId\":1,\"admin\":false,\"suspended\":true,\"withdrawalToken\":\"eyJ.example\"}}")))
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
         LoginResponse response = authService.login(request);
+        if (response.suspended()) {
+            return ResponseEntity.status(403).body(new ApiResponse<>(false, "이용이 정지된 계정입니다.", response, null));
+        }
         return ResponseEntity.ok(ApiResponse.success(response, "로그인 성공"));
     }
 
@@ -147,8 +152,8 @@ public class AuthController {
             )
     })
     @PostMapping("/logout")
-    public ResponseEntity<ApiResponse<Void>> logout(Authentication authentication) {
-        authService.logout(authentication.getName());
+    public ResponseEntity<ApiResponse<Void>> logout(@org.springframework.web.bind.annotation.RequestAttribute("authenticatedUserId") Long userId) {
+        authService.logout(userId);
         return ResponseEntity.ok(ApiResponse.success(null, "로그아웃되었습니다."));
     }
 }

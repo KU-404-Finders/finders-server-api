@@ -81,7 +81,7 @@ class PasswordResetPersistenceTest {
         users.deleteAll();
         users.saveAndFlush(User.builder().email(email).password(passwords.encode("old123"))
                 .name("홍길동").role(UserRole.USER).build());
-        when(store.consumeToken(anyString(), anyString())).thenReturn(email);
+        when(store.consumeToken(anyString(), anyString())).thenReturn(users.findByEmail(email).orElseThrow().getId() + ":" + email);
     }
 
     @Test
@@ -91,7 +91,7 @@ class PasswordResetPersistenceTest {
         assertThat(passwords.matches("new123", persisted)).isTrue();
         assertThat(passwords.matches("old123", persisted)).isFalse();
         assertThat(notifications.completed).hasValue(1);
-        verify(redis).deleteValues("RT:" + email);
+        verify(redis).deleteValues("RT:USER:" + users.findByEmail(email).orElseThrow().getId());
     }
 
     @Test

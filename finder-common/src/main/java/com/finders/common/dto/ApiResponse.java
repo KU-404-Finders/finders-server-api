@@ -10,7 +10,7 @@ public record ApiResponse<T>(
         boolean success,
         @Schema(description = "메시지")
         String message,
-        @Schema(description = "성공 시 데이터 (없으면 생략)")
+        @Schema(description = "응답 데이터 (없으면 생략). 정지 계정 로그인 실패 시 탈퇴 안내 정보를 포함할 수 있습니다.")
         T data,
         @Schema(description = "검증 오류 등 (실패 시)")
         Object errors

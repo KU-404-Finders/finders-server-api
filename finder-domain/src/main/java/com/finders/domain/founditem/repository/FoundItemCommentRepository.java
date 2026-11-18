@@ -12,5 +12,7 @@ public interface FoundItemCommentRepository extends JpaRepository<FoundItemComme
 
     Optional<FoundItemComment> findByIdAndFoundItemId(Long id, Long foundItemId);
 
+    void deleteByUser_Id(Long userId);
+
     void deleteByFoundItemId(Long foundItemId);
 }

@@ -6,6 +6,8 @@ import org.springframework.data.domain.*;
 import java.util.*;
 
 public interface UserBlockRepository extends JpaRepository<UserBlock, Long> {
+    void deleteByBlockerIdOrBlockedId(Long blockerId, Long blockedId);
+
     Optional<UserBlock> findByBlockerIdAndBlockedId(Long blockerId, Long blockedId);
     void deleteByBlockerIdAndBlockedId(Long blockerId, Long blockedId);
     Slice<UserBlock> findByBlockerIdOrderByIdDesc(Long blockerId, Pageable pageable);

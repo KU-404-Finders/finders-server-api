@@ -31,6 +31,12 @@ class PasswordResetServiceTest {
     private final String selector = PasswordResetSecrets.fingerprint(EMAIL);
     private final String token = selector + "." + PasswordResetSecrets.randomToken();
 
+    private User account() {
+        var user = User.builder().email(EMAIL).password("old").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(user, "id", 1L);
+        return user;
+    }
+
     @Test
     void requestingDoesNotQueryMembershipOrSendEmailInRequestThread() {
         service.requestReset(new PasswordResetRequest(EMAIL), "127.0.0.1");
@@ -59,12 +65,12 @@ class PasswordResetServiceTest {
 
     @Test
     void deliveryStoresOnlyCodeHashAndOnlyCurrentRequestSendsEmail() {
-        when(users.findByEmail(EMAIL)).thenReturn(Optional.of(mock(User.class)));
+        when(users.findByEmail(EMAIL)).thenReturn(Optional.of(account()));
         when(email.generateAuthCode()).thenReturn("012345");
-        when(store.issueCode(eq(selector), eq("generation"), eq(EMAIL), anyString(), any())).thenReturn(true);
+        when(store.issueCode(eq(selector), eq("generation"), eq("1:" + EMAIL), anyString(), any())).thenReturn(true);
         service.deliverCode(new PasswordResetRequested(EMAIL, "generation"));
         var hash = ArgumentCaptor.forClass(String.class);
-        verify(store).issueCode(eq(selector), eq("generation"), eq(EMAIL), hash.capture(), eq(PasswordResetService.CODE_TTL));
+        verify(store).issueCode(eq(selector), eq("generation"), eq("1:" + EMAIL), hash.capture(), eq(PasswordResetService.CODE_TTL));
         assertThat(passwords.matches("012345", hash.getValue())).isTrue();
         verify(email).sendPasswordResetCode(EMAIL, "012345");
         service.deliverCode(new PasswordResetRequested(EMAIL, "stale"));
@@ -73,7 +79,7 @@ class PasswordResetServiceTest {
 
     @Test
     void mailFailureInvalidatesItsCode() {
-        when(users.findByEmail(EMAIL)).thenReturn(Optional.of(mock(User.class)));
+        when(users.findByEmail(EMAIL)).thenReturn(Optional.of(account()));
         when(email.generateAuthCode()).thenReturn("012345");
         when(store.issueCode(anyString(), anyString(), anyString(), anyString(), any())).thenReturn(true);
         doThrow(new IllegalStateException("smtp failure")).when(email).sendPasswordResetCode(anyString(), anyString());
@@ -118,14 +124,26 @@ class PasswordResetServiceTest {
     @Test
     void confirmationRehashesPasswordRevokesRefreshAndPublishesNotification() {
         User user = User.builder().email(EMAIL).password(passwords.encode("old123")).name("홍길동").role(UserRole.USER).build();
-        when(store.consumeToken(selector, PasswordResetSecrets.fingerprint(token))).thenReturn(EMAIL);
-        when(users.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(store.consumeToken(selector, PasswordResetSecrets.fingerprint(token))).thenReturn("1:" + EMAIL);
+        org.springframework.test.util.ReflectionTestUtils.setField(user, "id", 1L);
+        when(users.findByIdForModeration(1L)).thenReturn(Optional.of(user));
         service.confirmReset(new PasswordResetConfirmRequest(token, "new123", "new123"), "ip");
         assertThat(passwords.matches("new123", user.getPassword())).isTrue();
         assertThat(passwords.matches("old123", user.getPassword())).isFalse();
-        verify(redis).deleteValues("RT:" + EMAIL);
+        verify(redis).deleteValues("RT:USER:1");
         verify(events).publishEvent(new PasswordResetCompleted(EMAIL));
         verifyNoInteractions(email);
+    }
+
+    @Test
+    void oldAccountResetTokenCannotChangeRejoinedAccountsPassword() {
+        when(store.consumeToken(anyString(), anyString())).thenReturn("1:" + EMAIL);
+        // 이전 ID가 삭제되었으므로 같은 이메일이 존재하더라도 재설정하지 않는다.
+        when(users.findByIdForModeration(1L)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.confirmReset(new PasswordResetConfirmRequest(token, "new123", "new123"), "ip"))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(users, never()).findByEmail(anyString());
+        verifyNoInteractions(redis, events);
     }
 
     @Test
@@ -144,8 +162,8 @@ class PasswordResetServiceTest {
 
     @Test
     void refreshRevocationFailureDoesNotPublishCompletion() {
-        when(store.consumeToken(anyString(), anyString())).thenReturn(EMAIL);
-        when(users.findByEmail(EMAIL)).thenReturn(Optional.of(User.builder().password("old").build()));
+        when(store.consumeToken(anyString(), anyString())).thenReturn("1:" + EMAIL);
+        when(users.findByIdForModeration(1L)).thenReturn(Optional.of(account()));
         doThrow(new IllegalStateException("down")).when(redis).deleteValues(anyString());
         assertThatThrownBy(() -> service.confirmReset(new PasswordResetConfirmRequest(token, "new123", "new123"), "ip"))
                 .isInstanceOf(PasswordResetUnavailableException.class);
