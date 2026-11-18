@@ -3,13 +3,16 @@ package com.finders.domain.founditem.service;
 import com.finders.common.dto.founditem.FoundItemCommentCreateRequest;
 import com.finders.common.dto.founditem.FoundItemCommentResponse;
 import com.finders.common.dto.founditem.FoundItemCommentUpdateRequest;
+import com.finders.common.enums.PostType;
 import com.finders.domain.founditem.domain.FoundItem;
 import com.finders.domain.founditem.domain.FoundItemComment;
 import com.finders.domain.founditem.repository.FoundItemCommentRepository;
 import com.finders.domain.founditem.repository.FoundItemRepository;
+import com.finders.domain.notification.CommentCreated;
 import com.finders.domain.user.domain.User;
 import com.finders.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +31,7 @@ public class FoundItemCommentService {
     private final FoundItemCommentRepository foundItemCommentRepository;
     private final FoundItemRepository foundItemRepository;
     private final UserRepository userRepository;
+    private final ApplicationEventPublisher events;
 
     @Transactional
     public FoundItemCommentResponse create(String userEmail, Long foundItemId, FoundItemCommentCreateRequest request) {
@@ -44,6 +48,16 @@ public class FoundItemCommentService {
                 .build();
 
         FoundItemComment saved = foundItemCommentRepository.save(comment);
+
+        events.publishEvent(new CommentCreated(
+                PostType.FOUND,
+                foundItem.getId(),
+                saved.getId(),
+                user.getId(),
+                foundItem.getUser().getId(),
+                saved.getContent()
+        ));
+
         return toResponse(saved);
     }
 

@@ -2,8 +2,8 @@
 
 ## 구현 범위
 
-채팅의 원본 사건, 최소 알림함 행, 기기별 발송 작업을 PostgreSQL에 저장한다.
-알림함 HTTP API, 읽음, 설정, 채팅방별 묶음 및 푸시 정책은 [알림함 API](notification-inbox.md)에 있다. 댓글, 매칭, 날씨는 후속 단계다.
+채팅·댓글의 원본 사건, 알림함 행, 기기별 발송 작업을 PostgreSQL에 저장한다.
+알림함 HTTP API, 읽음, 설정, 채팅방별 묶음 및 푸시 정책은 [알림함 API](notification-inbox.md)에 있다. 매칭, 날씨는 후속 단계다.
 Android/iOS 코드는 바꾸지 않는다. 기존 `type=CHAT`, `roomId`, `messageId`, `title`, `body` payload를 유지한다.
 새로 기록한 채팅 알림 제목은 발신자 이름과 저장된 채팅방 제목을 사용한다. 미리보기에는 생략 기호를 포함해 최대 50 코드 포인트를 넣는다.
 
@@ -23,11 +23,11 @@ Android/iOS 코드는 바꾸지 않는다. 기존 `type=CHAT`, `roomId`, `messag
 
 | 테이블 | 역할 | 상태 |
 | --- | --- | --- |
-| notification_events | 원본 사건, CHAT:messageId 유일 키 | PENDING → PROCESSING → DONE / RETRY / CANCELLED / FAILED |
+| notification_events | 원본 사건, CHAT:messageId / COMMENT:postType:commentId 유일 키 | PENDING → PROCESSING → DONE / RETRY / CANCELLED / FAILED |
 | notifications | 사건당 1개의 알림함 행, event_id 유일 키 | 읽음 시각, 사용자별 순번, version=1 |
 | notification_deliveries | 알림+기기당 1개 작업, 기기/등록 수정 시각 스냅샷 | PENDING → PROCESSING → SENT / RETRY / UNREGISTERED / REJECTED / CANCELLED / FAILED |
 
-개별 사건당 한 행을 저장하고, 알림함 조회에서 같은 방의 미읽음 메시지를 한 줄로 묶는다.
+개별 사건당 한 행을 저장하고, 알림함 조회에서 같은 방의 미읽음 메시지를 한 줄로 묶는다. 댓글은 한 건씩 표시한다.
 알림이 저장될 때 등록돼 있는 기기를 스냅샷으로 사용한다. 기기가 없어도 알림함은 저장하고 발송 작업은 만들지 않는다.
 나중에 로그인한 새 기기에 이미 생성된 알림 전체를 자동 재발송하지 않는다.
 수신자나 발신자의 탈퇴 시 FK cascade로 관련 사건·알림·발송 작업을 정리한다.
@@ -77,6 +77,10 @@ V3는 채팅방별 발송 간격을 관리하던 테이블을 제거한다. 기�
 동명 테이블을 수동으로 미리 만들고 Flyway 이력 없이 시작하면 충돌하므로 실제 적용은 이 전용 migration 경로로 한다.
 기존 iOS 플랫폼 제약 확장 SQL은 별개이며 이 migration이 자동 대체하지 않는다.
 
+V4는 기존 채팅 데이터를 유지하면서 댓글 대상 컬럼과 CHAT/COMMENT별 제약을 추가한다.
+기능이 켜진 새 서버 시작 시 자동 적용한다. 과거 댓글은 소급해서 사건을 만들지 않는다.
+댓글 사건이 저장된 뒤에는 CHAT 전용 구버전 워커로 돌아가지 않는다. 롤백이 필요하면 FINDERS_NOTIFICATIONS_ENABLED=false로 기존 채팅 경로를 선택하고 댓글 지원 버전으로 복구한다.
+
 권장 전환 순서:
 
 1. 기존 앱 서버를 중지해 오래된 메모리 작업과 전환 경계를 정리한다.
@@ -87,6 +91,27 @@ V3는 채팅방별 발송 간격을 관리하던 테이블을 제거한다. 기�
 V2 적용 후 롤백은 현재 서버에서 NOTIFICATIONS=false로 기존 경로를 선택한다. V1 전용 워커가 V2 스키마에 쓰지 않도록 한다.
 롤백 중에는 DB 대기 작업이 처리되지 않는다. 재활성화하면 이전 미완료 작업이 재개된다.
 롤백 중 기존 경로로 보낸 채팅은 DB 알림함에 소급 채우지 않는다. 무리한 상태 초기화는 중복 푸시를 만들 수 있다.
+
+## 댓글 버전 홈서버 적용
+
+1. 댓글 변경이 main에 반영된 뒤 GitHub Actions의 CI/CD Pipeline 배포를 완료한다. 서버 이미지 digest를 배포 요약과 대조한다.
+2. /home/hyungyu/services/finders/.env에서 FINDERS_NOTIFICATIONS_ENABLED=true를 유지한다. 실기기 푸시에는 기존 FINDERS_PUSH_ENABLED=true와 Firebase 키 설정을 사용한다.
+3. 환경 변수를 바꿨다면 배포 workflow로 컨테이너를 재생성한다. 현 배포는 compose.yaml과 compose.ai.yaml을 함께 사용하므로 기본 Compose 파일만으로 재생성하지 않는다.
+4. 서버 health와 전용 Flyway 이력의 V4 성공을 확인한다. V4 SQL을 운영 DB에서 수동 실행하지 않는다.
+5. 서로 다른 두 계정으로 분실물·습득물에 새 댓글을 작성해 작성자의 알림함, 미읽음 수, 단건 읽음과 실제 푸시 수신을 확인한다. 본인 댓글과 commentEnabled=false도 함께 확인한다.
+
+홈서버에서 비밀값 없이 확인할 수 있는 명령이다.
+
+```bash
+docker inspect finders-server --format '{{range .Config.Env}}{{println .}}{{end}}' \
+  | grep -E '^FINDERS_(NOTIFICATIONS|PUSH)_ENABLED='
+curl -fsS https://finders.hyungyu.dev/actuator/health
+
+docker exec finders-db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT version,success FROM flyway_notification_schema_history ORDER BY installed_rank;"'
+```
+
+API 경로는 채팅 알림과 동일하므로 OpenAPI 경로 존재만으로 댓글 버전 배포를 확인할 수 없다.
+이미지 digest, V4 이력과 실제 댓글 생성 결과를 함께 확인한다.
 
 ## 검증과 운영 확인
 

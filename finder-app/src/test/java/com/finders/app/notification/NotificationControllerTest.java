@@ -1,6 +1,8 @@
 package com.finders.app.notification;
 
 import com.finders.app.common.exception.GlobalExceptionHandler;
+import com.finders.common.enums.PostType;
+import java.time.Instant;
 import com.finders.domain.chat.ChatService;
 import com.finders.domain.notification.NotificationInbox;
 import com.finders.domain.notification.NotificationPreferences;
@@ -43,6 +45,27 @@ class NotificationControllerTest {
         var id = UUID.randomUUID();
         mvc.perform(patch("/api/v1/notifications/{id}/read", id).principal(auth))
                 .andExpect(status().isNotFound());
+        verify(inbox).readOne(7L, id);
+    }
+
+    @Test void commentInboxSerializesPostTargetWithoutFakeChatIds() throws Exception {
+        UUID id = UUID.randomUUID();
+        var item = new NotificationInbox.Item(id, "COMMENT", null, null, "new comment", "hello",
+                42L, Instant.parse("2026-11-18T00:00:00Z"), null, 1,
+                PostType.FOUND, 12L, 34L);
+        when(inbox.page(7L, null, null, 20))
+                .thenReturn(new NotificationInbox.Page(List.of(item), 42L, null));
+        mvc.perform(get("/api/v1/notifications").principal(auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].type").value("COMMENT"))
+                .andExpect(jsonPath("$.data.items[0].postType").value("FOUND"))
+                .andExpect(jsonPath("$.data.items[0].postId").value(12))
+                .andExpect(jsonPath("$.data.items[0].commentId").value(34))
+                .andExpect(jsonPath("$.data.items[0].roomId").doesNotExist())
+                .andExpect(jsonPath("$.data.items[0].messageId").doesNotExist());
+        when(inbox.readOne(7L, id)).thenReturn(true);
+        mvc.perform(patch("/api/v1/notifications/{id}/read", id).principal(auth))
+                .andExpect(status().isOk());
         verify(inbox).readOne(7L, id);
     }
 

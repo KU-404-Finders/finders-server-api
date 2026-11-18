@@ -1,5 +1,6 @@
 package com.finders.domain.notification;
 
+import com.finders.common.enums.PostType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -17,17 +18,21 @@ public class NotificationInbox {
 
     private static final String VISIBLE = """
             FROM notifications n JOIN notification_events e ON e.id=n.event_id
-            JOIN chat_rooms r ON r.id=n.room_id
+            LEFT JOIN chat_rooms r ON r.id=n.room_id
             WHERE n.recipient_id=:user
-              AND ((r.creator_id=:user AND r.creator_hidden_at IS NULL)
-                OR (r.recipient_id=:user AND r.recipient_hidden_at IS NULL))
+              AND ((n.kind='CHAT' AND ((r.creator_id=:user AND r.creator_hidden_at IS NULL)
+                OR (r.recipient_id=:user AND r.recipient_hidden_at IS NULL)))
+                OR (n.kind='COMMENT' AND
+            """ + NotificationStore.COMMENT_TARGET_EXISTS + """
+                ))
               AND NOT EXISTS (SELECT 1 FROM user_blocks b
                   WHERE (b.blocker_id=:user AND b.blocked_id=e.sender_id)
                      OR (b.blocker_id=e.sender_id AND b.blocked_id=:user))
             """;
 
-    public record Item(UUID id, String type, long roomId, long messageId, String title, String body,
-                       long sequence, Instant createdAt, Instant readAt, long unreadMessages) {}
+    public record Item(UUID id, String type, Long roomId, Long messageId, String title, String body,
+                       long sequence, Instant createdAt, Instant readAt, long unreadMessages,
+                       PostType postType, Long postId, Long commentId) {}
     public record Page(List<Item> items, long snapshotSequence, Long nextBeforeSequence) {}
 
     @Transactional(readOnly = true)
@@ -45,15 +50,15 @@ public class NotificationInbox {
                     AND n.sequence<=:snapshot
                 ), ranked AS (
                     SELECT visible.*,
-                        row_number() OVER (PARTITION BY room_id, CASE WHEN read_at IS NOT NULL THEN id END
+                        row_number() OVER (PARTITION BY kind, room_id, CASE WHEN read_at IS NOT NULL OR kind='COMMENT' THEN id END
                             ORDER BY sequence DESC) AS rank,
-                        count(*) OVER (PARTITION BY room_id, CASE WHEN read_at IS NOT NULL THEN id END) AS group_size,
+                        count(*) OVER (PARTITION BY kind, room_id, CASE WHEN read_at IS NOT NULL OR kind='COMMENT' THEN id END) AS group_size,
                         first_value(message_id) OVER newest_message AS latest_message_id,
                         first_value(title) OVER newest_message AS latest_title,
                         first_value(body) OVER newest_message AS latest_body,
                         first_value(created_at) OVER newest_message AS latest_created_at
                     FROM visible
-                    WINDOW newest_message AS (PARTITION BY room_id, CASE WHEN read_at IS NOT NULL THEN id END
+                    WINDOW newest_message AS (PARTITION BY kind, room_id, CASE WHEN read_at IS NOT NULL OR kind='COMMENT' THEN id END
                         ORDER BY message_id DESC)
                 )
                 SELECT * FROM ranked WHERE rank=1 AND (:first OR sequence<:before)
@@ -62,10 +67,12 @@ public class NotificationInbox {
                 .param("before", before == null ? 0L : before).param("limit", limit + 1)
                 .query((rs, row) -> {
                     OffsetDateTime readAt = rs.getObject("read_at", OffsetDateTime.class);
-                    return new Item(rs.getObject("id", UUID.class), rs.getString("kind"), rs.getLong("room_id"),
-                            rs.getLong("latest_message_id"), rs.getString("latest_title"), rs.getString("latest_body"), rs.getLong("sequence"),
+                    return new Item(rs.getObject("id", UUID.class), rs.getString("kind"), rs.getObject("room_id", Long.class),
+                            rs.getObject("latest_message_id", Long.class), rs.getString("latest_title"), rs.getString("latest_body"), rs.getLong("sequence"),
                             rs.getObject("latest_created_at", OffsetDateTime.class).toInstant(),
-                            readAt == null ? null : readAt.toInstant(), readAt == null ? rs.getLong("group_size") : 0);
+                            readAt == null ? null : readAt.toInstant(), readAt == null ? rs.getLong("group_size") : 0,
+                            rs.getString("post_type") == null ? null : PostType.valueOf(rs.getString("post_type")),
+                            rs.getObject("post_id", Long.class), rs.getObject("comment_id", Long.class));
                 }).list();
         List<Item> items = List.copyOf(rows.subList(0, Math.min(limit, rows.size())));
         return new Page(items, boundary, rows.size() > limit ? items.getLast().sequence() : null);
@@ -73,19 +80,26 @@ public class NotificationInbox {
 
     @Transactional(readOnly = true)
     public long unreadCount(long userId) {
-        return jdbc.sql("SELECT count(DISTINCT n.room_id) " + VISIBLE + " AND n.read_at IS NULL")
+        return jdbc.sql("SELECT count(DISTINCT CASE WHEN n.kind='CHAT' THEN 'CHAT:' || n.room_id ELSE n.id::text END) " + VISIBLE + " AND n.read_at IS NULL")
                 .param("user", userId).query(Long.class).single();
     }
 
     @Transactional
     public boolean readOne(long userId, UUID id) {
-        var item = jdbc.sql("SELECT n.room_id,n.sequence,n.read_at " + VISIBLE + " AND n.id=:id")
+        var item = jdbc.sql("SELECT n.kind,n.room_id,n.sequence,n.read_at " + VISIBLE + " AND n.id=:id")
                 .param("user", userId).param("id", id)
-                .query((rs, row) -> new ReadTarget(rs.getLong("room_id"), rs.getLong("sequence"),
+                .query((rs, row) -> new ReadTarget(rs.getString("kind"), rs.getObject("room_id", Long.class), rs.getLong("sequence"),
                         rs.getObject("read_at") != null)).optional();
         if (item.isEmpty()) return false;
         var target = item.get();
-        if (!target.read()) readThrough(userId, target.roomId(), target.sequence());
+        if (!target.read()) {
+            if (target.kind().equals("CHAT")) {
+                readThrough(userId, target.roomId(), target.sequence());
+            } else {
+                jdbc.sql("UPDATE notifications SET read_at=now() WHERE id=:id AND recipient_id=:user AND read_at IS NULL")
+                        .param("id", id).param("user", userId).update();
+            }
+        }
         return true;
     }
 
@@ -107,5 +121,5 @@ public class NotificationInbox {
                 .param("user", userId).query(Long.class).optional().orElse(0L);
     }
 
-    private record ReadTarget(long roomId, long sequence, boolean read) {}
+    private record ReadTarget(String kind, Long roomId, long sequence, boolean read) {}
 }
