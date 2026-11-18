@@ -30,22 +30,25 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             // 1. Request Header에서 JWT 토큰 추출
             String jwt = getJwtFromRequest(request);
 
-            // 2. 토큰이 존재하고 유효하며 ACCESS 타입인지 검사
+            boolean withdrawalRequest = "DELETE".equals(request.getMethod())
+                    && (request.getContextPath() + "/api/v1/auth/withdraw").equals(request.getRequestURI());
+            // 탈퇴 전용 토큰은 정확히 DELETE /auth/withdraw에서만 허용한다.
             if (StringUtils.hasText(jwt)
                     && jwtProvider.validateToken(jwt)
-                    && jwtProvider.isAccessToken(jwt)) {
+                    && (jwtProvider.isAccessToken(jwt)
+                        || (withdrawalRequest && jwtProvider.isWithdrawalToken(jwt)))) {
                 // 3. 토큰에서 이메일 추출
                 String email = jwtProvider.getEmailFromToken(jwt);
 
                 var user = users.findByEmail(email).orElse(null);
-                if (user == null) {
+                if (user == null || !user.getId().equals(jwtProvider.getUserIdFromToken(jwt))) {
                     SecurityContextHolder.clearContext();
                     response.setStatus(403);
                     response.setContentType("application/json;charset=UTF-8");
                     response.getWriter().write("{\"success\":false,\"message\":\"유효하지 않은 계정입니다.\"}");
                     return;
                 }
-                if (user.isSuspended()) {
+                if (user.isSuspended() && !withdrawalRequest) {
                     SecurityContextHolder.clearContext();
                     response.setStatus(403);
                     response.setContentType("application/json;charset=UTF-8");
@@ -63,6 +66,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 // 5. SecurityContext에 인증 정보 저장 -> 이제 컨트롤러에서 이 유저가 누군지 알 수 있습니다
                 SecurityContextHolder.getContext().setAuthentication(authentication);
                 request.setAttribute(AccessLogAttributes.AUTHENTICATED_USER, email);
+                request.setAttribute("authenticatedUserId", user.getId());
             }
         } catch (Exception ex) {
             SecurityContextHolder.clearContext();

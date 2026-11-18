@@ -170,3 +170,5 @@ REST 방 관리 API와 `/ws/chat` 연결 예시는 [채팅 연동 안내](docs/c
 - DB: `ddl-auto: update` (운영에서는 변경 필요), 데이터 `./postgres_data`
 - 업로드: `./uploads` (Git 제외)
 - Git 제외: `.env`, `postgres_data/`, `uploads/`
+
+회원 탈퇴·정지 계정 로그인·동일 이메일 재가입 정책과 토큰 배포 주의사항은 [회원 탈퇴 정책](docs/member-withdrawal.md)을 참고하세요.

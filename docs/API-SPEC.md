@@ -400,6 +400,9 @@ Android 파싱: `LocalDateTime` 또는 `Instant` 파서 설정 시 timezone 주�
 
 ---
 
+
+**정지 계정 (403)** — 비밀번호 검증 후 `data.suspended=true`와 5분짜리 `withdrawalToken`만 반환합니다. 일반 로그인 토큰은 발급하지 않습니다. 앱은 탈퇴 안내를 표시합니다. [응답 예시와 정책](member-withdrawal.md)을 참고하세요.
+
 ### 4.4 토큰 재발급
 
 | 항목 | 값 |
@@ -453,7 +456,7 @@ Android 파싱: `LocalDateTime` 또는 `Instant` 파서 설정 시 timezone 주�
 |------|-----|
 | **Method / URL** | `DELETE /api/v1/auth/withdraw` |
 | **인증** | JWT **필수** |
-| **Request Body** | 없음 (이메일은 JWT `sub`에서 추출) |
+| **Request Body** | 없음 (JWT의 이메일과 `user_id`로 본인 확인) |
 
 **성공 (200)**
 
@@ -465,18 +468,13 @@ Android 파싱: `LocalDateTime` 또는 `Instant` 파서 설정 시 timezone 주�
 }
 ```
 
-**실패 (400)**
-
-```json
-{
-  "success": false,
-  "message": "존재하지 않는 사용자입니다.",
-  "data": null,
-  "errors": null
-}
-```
+**실패 (403)** — 토큰 누락·만료, 탈퇴 전용 토큰의 잘못된 사용, 삭제된 계정 또는 회원 ID 불일치 시 거부합니다. 이미 탈퇴된 ID에 대한 서비스 내부 재시도는 새 계정을 삭제하지 않습니다.
 
 ---
+
+이용 정지·게시글 상태·채팅 여부와 관계없이 본인 인증 후 탈퇴할 수 있습니다. 작성 게시글·댓글은 삭제하고 채팅·신고 기록은 탈퇴 사용자로 보존합니다. 같은 이메일로 재가입하면 새 회원 ID를 발급합니다. 일반 Access Token 또는 정지 로그인에서 받은 5분짜리 탈퇴 전용 토큰을 사용합니다. 이미지·Redis 정리는 커밋 후 재시도합니다.
+
+정지 로그인 응답과 토큰 변경·배포 주의사항: [회원 탈퇴 정책](member-withdrawal.md).
 
 ### 4.7 내 정보 조회
 
@@ -1416,7 +1414,7 @@ curl -s http://localhost:8080/v3/api-docs -o openapi.json
 | API | 200 | 202 | 400 | 403 | 404 | 409 | 503 |
 |-----|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | Auth login/reissue/join/email | O | - | O | - | - | - | - |
-| Auth logout/withdraw | O | - | O* | O | - | - | - |
+| Auth logout/withdraw | O | - | - | O | - | - | - |
 | GET users/me | O | - | - | O | - | - | - |
 | GET found-items (목록) | O | - | O** | - | - | - | - |
 | GET found-items/{id} | O | - | - | - | O | - | - |
@@ -1428,7 +1426,6 @@ curl -s http://localhost:8080/v3/api-docs -o openapi.json
 | GET lost-items/{id}/matches | O | O | - | - | O | - | O |
 | Lost item comments | O | - | O | O | O | - | - |
 
-\* withdraw만 400  
 \*\* buildingName 잘못된 경우만
 
 ---

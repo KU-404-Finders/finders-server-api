@@ -53,7 +53,9 @@ class NotificationPersistenceTest {
     @EnableTransactionManagement
     @EnableJpaAuditing
     @EnableJpaRepositories(basePackageClasses = {UserRepository.class, ChatRoomRepository.class, PushDeviceRepository.class,
-            LostItemRepository.class, FoundItemRepository.class})
+            LostItemRepository.class, FoundItemRepository.class,
+            com.finders.domain.user.repository.WithdrawalCleanupRepository.class,
+            com.finders.domain.block.UserBlockRepository.class})
     @Import({NotificationStore.class, ChatNotificationRecorder.class, ChatService.class,
             PushTargets.class, NotificationInbox.class, NotificationSettingsStore.class, UserWithdrawalService.class,
             CommentNotificationRecorder.class, LostItemCommentService.class, FoundItemCommentService.class})
@@ -575,7 +577,7 @@ class NotificationPersistenceTest {
 
     @Test void recipientWithdrawalCleansInboxAndPendingWork() {
         materialize();
-        withdrawals.withdraw("b@konkuk.ac.kr");
+        withdrawals.withdraw(recipientId);
         assertThat(count("notification_events")).isZero();
         assertThat(count("notifications")).isZero();
         assertThat(count("notification_deliveries")).isZero();

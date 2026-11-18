@@ -34,24 +34,40 @@ public class JwtProvider {
     /**
      * Access Token 생성
      */
-    public String createAccessToken(String email) {
-        return createToken(email, accessTokenValidityInMilliseconds, ACCESS_TOKEN_TYPE);
+    public String createAccessToken(String email, Long userId) {
+        return createToken(email, userId, accessTokenValidityInMilliseconds, ACCESS_TOKEN_TYPE);
     }
 
     /**
      * Refresh Token 생성
      */
-    public String createRefreshToken(String email) {
-        return createToken(email, refreshTokenValidityInMilliseconds, REFRESH_TOKEN_TYPE);
+    public String createRefreshToken(String email, Long userId) {
+        return createToken(email, userId, refreshTokenValidityInMilliseconds, REFRESH_TOKEN_TYPE);
+    }
+
+    public String createWithdrawalToken(String email, Long userId) {
+        return createToken(email, userId, 5 * 60 * 1000L, "WITHDRAWAL");
+    }
+
+    public boolean isWithdrawalToken(String token) {
+        return hasTokenType(token, "WITHDRAWAL");
+    }
+
+    public Long getUserIdFromToken(String token) {
+        Number id = Jwts.parser().verifyWith(secretKey).build().parseSignedClaims(token)
+                .getPayload().get("user_id", Number.class);
+        return id == null ? null : id.longValue();
     }
 
     // 공통 토큰 생성 로직
-    private String createToken(String email, long validityInMilliseconds, String tokenType) {
+    private String createToken(String email, Long userId, long validityInMilliseconds, String tokenType) {
         Date now = new Date();
         Date validity = new Date(now.getTime() + validityInMilliseconds);
 
         return Jwts.builder()
-                .subject(email) // 토큰의 주인(Subject)을 이메일로 설정
+                .subject(email)
+                .claim("user_id", java.util.Objects.requireNonNull(userId))
+                .id(java.util.UUID.randomUUID().toString())
                 .claim(TOKEN_TYPE_CLAIM, tokenType)
                 .issuedAt(now)  // 발행 시간
                 .expiration(validity) // 만료 시간

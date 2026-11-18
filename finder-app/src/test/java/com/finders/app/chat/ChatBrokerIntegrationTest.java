@@ -55,9 +55,12 @@ class ChatBrokerIntegrationTest {
             });
             java.security.Principal sender = null;
             for (String name : new String[]{"alice", "bob"}) {
+                var account = com.finders.domain.user.domain.User.builder().email(name).build();
+                org.springframework.test.util.ReflectionTestUtils.setField(account, "id", 1L);
+                when(chats.requireUser(name)).thenReturn(account);
                 var connect = StompHeaderAccessor.create(StompCommand.CONNECT);
                 connect.setSessionId(name);
-                connect.setNativeHeader("Authorization", "Bearer " + jwt.createAccessToken(name));
+                connect.setNativeHeader("Authorization", "Bearer " + jwt.createAccessToken(name, 1L));
                 // WebSocket transport normally retains the authenticated principal for later frames.
                 var connected = frame(connect, "");
                 authentication.preSend(connected, inbound);

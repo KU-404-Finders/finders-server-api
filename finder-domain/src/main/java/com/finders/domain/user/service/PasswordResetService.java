@@ -63,12 +63,14 @@ public class PasswordResetService {
     public void deliverCode(PasswordResetRequested request) {
         String selector = PasswordResetSecrets.fingerprint(request.email());
         try {
-            if (users.findByEmail(request.email()).isEmpty()) {
+            var account = users.findByEmail(request.email());
+            if (account.isEmpty()) {
                 store.cancel(selector, request.generation());
                 return;
             }
             String code = email.generateAuthCode();
-            if (store.issueCode(selector, request.generation(), request.email(), passwords.encode(code), CODE_TTL)) {
+            // 재설정 인증도 회원 ID에 묶어 같은 이메일의 새 계정에 재사용되지 않게 한다.
+            if (store.issueCode(selector, request.generation(), account.get().getId() + ":" + request.email(), passwords.encode(code), CODE_TTL)) {
                 email.sendPasswordResetCode(request.email(), code);
             }
         } catch (RuntimeException exception) {
@@ -103,13 +105,17 @@ public class PasswordResetService {
         if (token == null || !token.matches("^[a-f0-9]{64}\\.[A-Za-z0-9_-]{43}$")) {
             throw new IllegalArgumentException(INVALID_TOKEN);
         }
-        String userEmail = store.consumeToken(token.substring(0, 64), PasswordResetSecrets.fingerprint(token));
-        if (userEmail == null) throw new IllegalArgumentException(INVALID_TOKEN);
-        User user = users.findByEmail(userEmail).orElseThrow(() -> new IllegalArgumentException(INVALID_TOKEN));
+        String identity = store.consumeToken(token.substring(0, 64), PasswordResetSecrets.fingerprint(token));
+        if (identity == null || !identity.matches("^[0-9]+:.+$")) throw new IllegalArgumentException(INVALID_TOKEN);
+        String userEmail = identity.substring(identity.indexOf(':') + 1);
+        Long userId = Long.valueOf(identity.substring(0, identity.indexOf(':')));
+        User user = users.findByIdForModeration(userId)
+                .filter(u -> u.getEmail().equals(userEmail))
+                .orElseThrow(() -> new IllegalArgumentException(INVALID_TOKEN));
         user.changePassword(passwords.encode(request.newPassword()));
         // DB 실패 시 토큰을 복구하지 않는다. 새 요청을 시작해야 한다(재사용 방지 우선).
         try {
-            redis.deleteValues("RT:" + userEmail);
+            redis.deleteValues("RT:USER:" + user.getId());
         } catch (RuntimeException exception) {
             throw new PasswordResetUnavailableException();
         }

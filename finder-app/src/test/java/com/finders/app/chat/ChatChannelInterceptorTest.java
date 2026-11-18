@@ -18,6 +18,12 @@ class ChatChannelInterceptorTest {
             mock(com.finders.external.redis.service.ChatPresence.class);
     private final ChatChannelInterceptor interceptor = new ChatChannelInterceptor(jwt, chats, presence);
 
+    @BeforeEach void accountIdentity() {
+        var user = com.finders.domain.user.domain.User.builder().email("alice@example.com").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(user, "id", 1L);
+        when(chats.requireUser("alice@example.com")).thenReturn(user);
+    }
+
     private Message<byte[]> frame(StompHeaderAccessor accessor) {
         accessor.setLeaveMutable(true);
         return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
@@ -32,14 +38,14 @@ class ChatChannelInterceptorTest {
     }
 
     @Test void authenticatesAccessToken() {
-        assertThat(connect(jwt.createAccessToken("alice@example.com")).getName()).isEqualTo("alice@example.com");
-        verify(chats).requireUser("alice@example.com");
+        assertThat(connect(jwt.createAccessToken("alice@example.com", 1L)).getName()).isEqualTo("alice@example.com");
+        verify(chats, atLeastOnce()).requireUser("alice@example.com");
     }
 
     @Test void alreadySubscribedSessionCannotReceiveRoomMessagesAfterBlock() {
         var connect = StompHeaderAccessor.create(StompCommand.CONNECT);
         connect.setSessionId("blocked-session");
-        connect.setNativeHeader("Authorization", "Bearer " + jwt.createAccessToken("alice@example.com"));
+        connect.setNativeHeader("Authorization", "Bearer " + jwt.createAccessToken("alice@example.com", 1L));
         interceptor.preSend(frame(connect), null);
         var sub = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
         sub.setSessionId("blocked-session"); sub.setUser(connect.getUser());
@@ -54,7 +60,7 @@ class ChatChannelInterceptorTest {
     @Test void leavingRevokesOnlyThatRoomsSubscriptionsUntilFreshSubscribe() {
         var connect = StompHeaderAccessor.create(StompCommand.CONNECT);
         connect.setSessionId("a");
-        connect.setNativeHeader("Authorization", "Bearer " + jwt.createAccessToken("alice@example.com"));
+        connect.setNativeHeader("Authorization", "Bearer " + jwt.createAccessToken("alice@example.com", 1L));
         interceptor.preSend(frame(connect), null);
         for (String id : new String[]{"messages", "read"}) {
             var sub = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
@@ -83,7 +89,7 @@ class ChatChannelInterceptorTest {
         when(chats.requireMember(2L, "alice@example.com")).thenReturn(7L);
         var connect = StompHeaderAccessor.create(StompCommand.CONNECT);
         connect.setSessionId("presence-session");
-        connect.setNativeHeader("Authorization", "Bearer " + jwt.createAccessToken("alice@example.com"));
+        connect.setNativeHeader("Authorization", "Bearer " + jwt.createAccessToken("alice@example.com", 1L));
         interceptor.preSend(frame(connect), null);
         for (String id : new String[]{"read", "messages"}) {
             var sub = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
@@ -105,15 +111,27 @@ class ChatChannelInterceptorTest {
         verifyNoMoreInteractions(presence);
     }
 
+    @Test void previousAccountTokenAndConnectedSessionCannotAccessRejoinedAccount() {
+        String token = jwt.createAccessToken("alice@example.com", 1L);
+        var principal = connect(token);
+        var fresh = com.finders.domain.user.domain.User.builder().email("alice@example.com").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(fresh, "id", 25L);
+        when(chats.requireUser("alice@example.com")).thenReturn(fresh);
+        assertThat(interceptor.valid(principal)).isFalse();
+        assertThatThrownBy(() -> connect(token)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> connect(jwt.createWithdrawalToken("alice@example.com", 25L)))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
     @Test void rejectsRefreshToken() {
-        assertThatThrownBy(() -> connect(jwt.createRefreshToken("alice@example.com")))
+        assertThatThrownBy(() -> connect(jwt.createRefreshToken("alice@example.com", 1L)))
                 .isInstanceOf(AccessDeniedException.class);
     }
 
     @Test void tracksAndRemovesAuthenticatedSessions() {
         var connect = StompHeaderAccessor.create(StompCommand.CONNECT);
         connect.setSessionId("session-1");
-        connect.setNativeHeader("Authorization", "Bearer " + jwt.createAccessToken("alice@example.com"));
+        connect.setNativeHeader("Authorization", "Bearer " + jwt.createAccessToken("alice@example.com", 1L));
         interceptor.preSend(frame(connect), null);
         assertThat(interceptor.validSession("session-1")).isTrue();
         assertThat(interceptor.validSession("unknown")).isFalse();
@@ -124,7 +142,7 @@ class ChatChannelInterceptorTest {
     }
 
     @Test void allowsOnlyOwnRoomListQueue() {
-        Principal user = connect(jwt.createAccessToken("alice@example.com"));
+        Principal user = connect(jwt.createAccessToken("alice@example.com", 1L));
         var accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
         accessor.setUser(user);
         accessor.setDestination("/user/queue/chat-rooms");
@@ -142,7 +160,7 @@ class ChatChannelInterceptorTest {
 
     @Test void rejectsExpiredToken() {
         var expired = new JwtProvider("test-only-secret-with-at-least-thirty-two-bytes", -10, 7200);
-        assertThatThrownBy(() -> connect(expired.createAccessToken("alice@example.com")))
+        assertThatThrownBy(() -> connect(expired.createAccessToken("alice@example.com", 1L)))
                 .isInstanceOf(AccessDeniedException.class);
     }
 
@@ -153,7 +171,7 @@ class ChatChannelInterceptorTest {
     }
 
     @Test void checksMembershipForSubscribeAndSend() {
-        Principal user = connect(jwt.createAccessToken("alice@example.com"));
+        Principal user = connect(jwt.createAccessToken("alice@example.com", 1L));
         for (var command : new StompCommand[]{StompCommand.SEND, StompCommand.SUBSCRIBE}) {
             var accessor = StompHeaderAccessor.create(command);
             accessor.setUser(user);
@@ -165,7 +183,7 @@ class ChatChannelInterceptorTest {
     }
 
     @Test void rejectsNonMember() {
-        Principal user = connect(jwt.createAccessToken("alice@example.com"));
+        Principal user = connect(jwt.createAccessToken("alice@example.com", 1L));
         doThrow(new AccessDeniedException("forbidden")).when(chats).requireMember(2L, "alice@example.com");
         var accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
         accessor.setUser(user);
@@ -174,7 +192,7 @@ class ChatChannelInterceptorTest {
     }
 
     @Test void rejectsDirectBrokerSendAndWildcardSubscription() {
-        Principal user = connect(jwt.createAccessToken("alice@example.com"));
+        Principal user = connect(jwt.createAccessToken("alice@example.com", 1L));
         for (var command : new StompCommand[]{StompCommand.SEND, StompCommand.SUBSCRIBE}) {
             var accessor = StompHeaderAccessor.create(command);
             accessor.setUser(user);
@@ -184,7 +202,7 @@ class ChatChannelInterceptorTest {
     }
 
     @Test void readDestinationsRequireMembershipAndRejectWildcards() {
-        Principal user = connect(jwt.createAccessToken("alice@example.com"));
+        Principal user = connect(jwt.createAccessToken("alice@example.com", 1L));
         for (var command : new StompCommand[]{StompCommand.SEND, StompCommand.SUBSCRIBE}) {
             var accessor = StompHeaderAccessor.create(command);
             accessor.setUser(user);

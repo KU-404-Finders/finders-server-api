@@ -18,6 +18,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 
 @Component
+@lombok.extern.slf4j.Slf4j
 @RequiredArgsConstructor
 public class ChatChannelInterceptor implements ChannelInterceptor {
     private final JwtProvider jwt;
@@ -40,7 +41,12 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
     }
 
     public boolean valid(Principal principal) {
-        return principal instanceof ChatPrincipal p && jwt.isAccessToken(p.token);
+        if (!(principal instanceof ChatPrincipal p) || !jwt.isAccessToken(p.token)) return false;
+        try {
+            return chats.requireUser(p.email).getId().equals(jwt.getUserIdFromToken(p.token));
+        } catch (AccessDeniedException ex) {
+            return false;
+        }
     }
 
     public boolean validSession(String sessionId) {
@@ -93,7 +99,12 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
 
     private void removePresence(Subscription subscription) {
         if (subscription != null && subscription.lease() != null) {
-            presence.remove(subscription.userId(), subscription.roomId(), subscription.lease());
+            try {
+                presence.remove(subscription.userId(), subscription.roomId(), subscription.lease());
+            } catch (RuntimeException ex) {
+                // 세션은 이미 무효화했다. Redis 임대는 TTL로 만료되며 탈퇴 커밋을 실패로 표시하지 않는다.
+                log.warn("채팅 구독 임대 정리 실패: 만료 시 자동 정리됩니다.");
+            }
         }
     }
 
@@ -125,7 +136,9 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
             }
             String token = header.substring(7);
             String email = jwt.getEmailFromToken(token);
-            chats.requireUser(email);
+            if (!chats.requireUser(email).getId().equals(jwt.getUserIdFromToken(token))) {
+                throw new AccessDeniedException("유효하지 않은 계정의 토큰입니다.");
+            }
             accessor.setUser(new ChatPrincipal(email, token));
             if (accessor.getSessionId() != null) sessions.put(accessor.getSessionId(), accessor.getUser());
             accessor.removeNativeHeader("Authorization");

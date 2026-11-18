@@ -27,6 +27,7 @@ class AuthServicePasswordResetTest {
     @Test
     void loginAcceptsNewPasswordAndRejectsPreviousOne() {
         User user = User.builder().email("student@konkuk.ac.kr").password(passwords.encode("new123")).role(UserRole.USER).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(user, "id", 1L);
         when(users.findByEmail(user.getEmail())).thenReturn(Optional.of(user));
         assertThat(auth.login(new LoginRequest(user.getEmail(), "new123")).accessToken()).isNotBlank();
         assertThatThrownBy(() -> auth.login(new LoginRequest(user.getEmail(), "old123")))
@@ -36,28 +37,40 @@ class AuthServicePasswordResetTest {
     private String refreshTokenForActiveUser() {
         String email = "student@konkuk.ac.kr";
         User user = User.builder().email(email).role(UserRole.USER).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(user, "id", 1L);
         when(users.findByEmail(email)).thenReturn(Optional.of(user));
-        return jwt.createRefreshToken(email);
+        return jwt.createRefreshToken(email, 1L);
     }
 
     @Test
     void refreshTokenDeletedBeforeOrDuringReissueCannotBeRestored() {
         String token = refreshTokenForActiveUser();
         assertThatThrownBy(() -> auth.reissue(new ReissueRequest(token))).isInstanceOf(IllegalArgumentException.class);
-        when(redis.getValues("RT:student@konkuk.ac.kr")).thenReturn(token);
+        when(redis.getValues("RT:USER:1")).thenReturn(token);
         when(redis.replaceIfMatches(anyString(), anyString(), anyString(), any())).thenReturn(false);
         assertThatThrownBy(() -> auth.reissue(new ReissueRequest(token))).isInstanceOf(IllegalArgumentException.class);
-        verify(redis).replaceIfMatches(eq("RT:student@konkuk.ac.kr"), eq(token), anyString(), any());
+        verify(redis).replaceIfMatches(eq("RT:USER:1"), eq(token), anyString(), any());
         verify(redis, never()).setValues(anyString(), anyString(), any());
+    }
+
+    @Test
+    void previousAccountRefreshTokenCannotAuthenticateRejoinedAccount() {
+        String oldToken = refreshTokenForActiveUser();
+        var fresh = User.builder().email("student@konkuk.ac.kr").role(UserRole.USER).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(fresh, "id", 25L);
+        when(users.findByEmail(fresh.getEmail())).thenReturn(Optional.of(fresh));
+        assertThatThrownBy(() -> auth.reissue(new ReissueRequest(oldToken)))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(redis);
     }
 
     @Test
     void ordinaryRefreshUsesAtomicReplacementAndAccessTokenStillCannotRefresh() {
         String token = refreshTokenForActiveUser();
-        when(redis.getValues("RT:student@konkuk.ac.kr")).thenReturn(token);
+        when(redis.getValues("RT:USER:1")).thenReturn(token);
         when(redis.replaceIfMatches(anyString(), eq(token), anyString(), any())).thenReturn(true);
         assertThat(auth.reissue(new ReissueRequest(token)).refreshToken()).isNotBlank();
-        assertThatThrownBy(() -> auth.reissue(new ReissueRequest(jwt.createAccessToken("student@konkuk.ac.kr"))))
+        assertThatThrownBy(() -> auth.reissue(new ReissueRequest(jwt.createAccessToken("student@konkuk.ac.kr", 1L))))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }
