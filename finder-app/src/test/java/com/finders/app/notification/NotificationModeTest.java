@@ -68,6 +68,7 @@ class NotificationModeTest {
     @Test void durableModeDisablesBothLegacyListenerAndLegacyScheduler() {
         try (var context = context(true, true)) {
             assertThat(context.getBeansOfType(ChatNotificationRecorder.class)).hasSize(1);
+            assertThat(context.getBeansOfType(CommentNotificationRecorder.class)).hasSize(1);
             assertThat(context.getBeansOfType(NotificationWorker.class)).hasSize(1);
             assertThat(context.getBeansOfType(ChatPushListener.class)).isEmpty();
             assertThat(context.containsBean("chatPushScheduler")).isFalse();
@@ -78,6 +79,7 @@ class NotificationModeTest {
         try (var context = context(false, true)) {
             assertThat(context.getBeansOfType(ChatPushListener.class)).hasSize(1);
             assertThat(context.getBeansOfType(ChatNotificationRecorder.class)).isEmpty();
+            assertThat(context.getBeansOfType(CommentNotificationRecorder.class)).isEmpty();
             assertThat(context.getBeansOfType(NotificationWorker.class)).isEmpty();
         }
     }
@@ -85,6 +87,7 @@ class NotificationModeTest {
     @Test void durableInboxDoesNotRequireFirebaseCredentialsOrSender() {
         try (var context = context(true, false)) {
             assertThat(context.getBeansOfType(ChatNotificationRecorder.class)).hasSize(1);
+            assertThat(context.getBeansOfType(CommentNotificationRecorder.class)).hasSize(1);
             assertThat(context.getBeansOfType(FcmPushSender.class)).isEmpty();
             context.getBean(NotificationWorker.class).processDeliveries();
             verifyNoInteractions(context.getBean(NotificationStore.class));
@@ -100,7 +103,7 @@ class NotificationModeTest {
             FcmPushSender sender = context.getBean(FcmPushSender.class);
             var job = new Delivery(UUID.randomUUID(), UUID.randomUUID(), 1, UUID.randomUUID(),
                     1L, 2L, 10L, 20L, "title", "body", 30L, "test-fid", PushPlatform.ANDROID,
-                    LocalDateTime.of(2026, 11, 4, 0, 0));
+                    LocalDateTime.of(2026, 11, 4, 0, 0), NotificationKind.CHAT, null, null, null);
             when(store.claimDelivery(3, 300)).thenReturn(Optional.of(job), Optional.empty());
             when(targets.isCurrent(job.target())).thenReturn(true);
             when(store.authorizeChatDelivery(job)).thenReturn(true);

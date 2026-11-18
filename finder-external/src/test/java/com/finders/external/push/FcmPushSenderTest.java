@@ -150,6 +150,39 @@ class FcmPushSenderTest {
         verify(messaging, times(1)).send(any(Message.class));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"LOST", "FOUND"})
+    void androidCommentsCarryPostNavigation(String postType) throws Exception {
+        when(messaging.send(any(Message.class))).thenReturn("test-id");
+        assertThat(sender.sendComment("test-fid", postType, 12L, 34L, "title", "body")).isEqualTo(SENT);
+        Message message = sentMessage();
+        assertThat(data(message)).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "type", "COMMENT", "postType", postType, "postId", "12", "commentId", "34",
+                "title", "title", "body", "body"));
+        assertThat(ReflectionTestUtils.getField(message, "fid")).isEqualTo("test-fid");
+        Object android = ReflectionTestUtils.getField(message, "androidConfig");
+        assertThat(ReflectionTestUtils.getField(android, "priority")).isEqualTo("high");
+        assertThat(ReflectionTestUtils.getField(message, "apnsConfig")).isNull();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void iosCommentsHaveVisibleAlertAndPreserveChatBadge() throws Exception {
+        when(messaging.send(any(Message.class))).thenReturn("test-id");
+        assertThat(sender.sendIosComment("ios-fid", "FOUND", 12L, 34L, "title", "body")).isEqualTo(SENT);
+        Message message = sentMessage();
+        assertThat(data(message)).containsEntry("type", "COMMENT").containsEntry("postType", "FOUND")
+                .containsEntry("postId", "12").containsEntry("commentId", "34");
+        Object apns = ReflectionTestUtils.getField(message, "apnsConfig");
+        assertThat((Map<String, String>) ReflectionTestUtils.getField(apns, "headers"))
+                .containsEntry("apns-push-type", "alert").containsEntry("apns-priority", "10");
+        Map<String, Object> payload = (Map<String, Object>) ReflectionTestUtils.getField(apns, "payload");
+        Map<String, Object> aps = (Map<String, Object>) payload.get("aps");
+        assertThat(aps).containsEntry("sound", "default").doesNotContainKey("badge");
+        assertThat(ReflectionTestUtils.getField(aps.get("alert"), "title")).isEqualTo("title");
+        assertThat(ReflectionTestUtils.getField(aps.get("alert"), "body")).isEqualTo("body");
+    }
+
     @SuppressWarnings("unchecked")
     private Map<String, String> data(Message message) {
         return (Map<String, String>) ReflectionTestUtils.getField(message, "data");

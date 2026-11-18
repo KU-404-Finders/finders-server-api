@@ -3,13 +3,16 @@ package com.finders.domain.lostitem.service;
 import com.finders.common.dto.lostitem.LostItemCommentCreateRequest;
 import com.finders.common.dto.lostitem.LostItemCommentResponse;
 import com.finders.common.dto.lostitem.LostItemCommentUpdateRequest;
+import com.finders.common.enums.PostType;
 import com.finders.domain.lostitem.domain.LostItem;
 import com.finders.domain.lostitem.domain.LostItemComment;
 import com.finders.domain.lostitem.repository.LostItemCommentRepository;
 import com.finders.domain.lostitem.repository.LostItemRepository;
+import com.finders.domain.notification.CommentCreated;
 import com.finders.domain.user.domain.User;
 import com.finders.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +31,7 @@ public class LostItemCommentService {
     private final LostItemCommentRepository lostItemCommentRepository;
     private final LostItemRepository lostItemRepository;
     private final UserRepository userRepository;
+    private final ApplicationEventPublisher events;
 
     @Transactional
     public LostItemCommentResponse create(String userEmail, Long lostItemId, LostItemCommentCreateRequest request) {
@@ -44,6 +48,16 @@ public class LostItemCommentService {
                 .build();
 
         LostItemComment saved = lostItemCommentRepository.save(comment);
+
+        events.publishEvent(new CommentCreated(
+                PostType.LOST,
+                lostItem.getId(),
+                saved.getId(),
+                user.getId(),
+                lostItem.getUser().getId(),
+                saved.getContent()
+        ));
+
         return toResponse(saved);
     }
 

@@ -1,5 +1,14 @@
 package com.finders.domain.notification;
 
+import com.finders.common.enums.*;
+import com.finders.common.dto.lostitem.LostItemCommentCreateRequest;
+import com.finders.common.dto.founditem.FoundItemCommentCreateRequest;
+import com.finders.domain.lostitem.domain.LostItem;
+import com.finders.domain.lostitem.repository.LostItemRepository;
+import com.finders.domain.lostitem.service.LostItemCommentService;
+import com.finders.domain.founditem.domain.FoundItem;
+import com.finders.domain.founditem.repository.FoundItemRepository;
+import com.finders.domain.founditem.service.FoundItemCommentService;
 import com.finders.domain.block.UserBlockService;
 import com.finders.domain.chat.*;
 import com.finders.domain.notification.NotificationWork.*;
@@ -12,6 +21,10 @@ import com.finders.domain.user.service.UserWithdrawalService;
 import com.finders.external.push.FcmPushSender;
 import jakarta.persistence.*;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.security.access.AccessDeniedException;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.*;
@@ -39,9 +52,11 @@ class NotificationPersistenceTest {
     @Configuration
     @EnableTransactionManagement
     @EnableJpaAuditing
-    @EnableJpaRepositories(basePackageClasses = {UserRepository.class, ChatRoomRepository.class, PushDeviceRepository.class})
+    @EnableJpaRepositories(basePackageClasses = {UserRepository.class, ChatRoomRepository.class, PushDeviceRepository.class,
+            LostItemRepository.class, FoundItemRepository.class})
     @Import({NotificationStore.class, ChatNotificationRecorder.class, ChatService.class,
-            PushTargets.class, NotificationInbox.class, NotificationSettingsStore.class, UserWithdrawalService.class})
+            PushTargets.class, NotificationInbox.class, NotificationSettingsStore.class, UserWithdrawalService.class,
+            CommentNotificationRecorder.class, LostItemCommentService.class, FoundItemCommentService.class})
     static class Config {
         @Bean DataSource dataSource() {
             String base = System.getenv("NOTIFICATION_TEST_JDBC_URL");
@@ -55,7 +70,8 @@ class NotificationPersistenceTest {
             var factory = new LocalContainerEntityManagerFactoryBean();
             factory.setDataSource(source);
             factory.setPackagesToScan("com.finders.domain.user.domain", "com.finders.domain.chat",
-                    "com.finders.domain.push.domain", "com.finders.domain.block");
+                    "com.finders.domain.push.domain", "com.finders.domain.block",
+                    "com.finders.domain.lostitem.domain", "com.finders.domain.founditem.domain");
             factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
             factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "create-drop",
                     "hibernate.physical_naming_strategy", "org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl"));
@@ -73,11 +89,15 @@ class NotificationPersistenceTest {
                         "../finder-app/src/main/resources/db/notification-migration/V2__inbox_and_chat_delivery_policy.sql")));
                 sql.execute(Files.readString(Path.of(
                         "../finder-app/src/main/resources/db/notification-migration/V3__remove_chat_push_interval.sql")));
+                sql.execute(Files.readString(Path.of(
+                        "../finder-app/src/main/resources/db/notification-migration/V4__comment_notifications.sql")));
             }
             return "ready";
         }
     }
 
+    @Autowired LostItemCommentService lostComments;
+    @Autowired FoundItemCommentService foundComments;
     @Autowired NotificationStore store;
     @Autowired NotificationInbox inbox;
     @Autowired NotificationSettingsStore settings;
@@ -96,6 +116,10 @@ class NotificationPersistenceTest {
 
     @BeforeEach void prepare() {
         jdbc.sql("TRUNCATE notification_events CASCADE").update();
+        jdbc.sql("DELETE FROM lost_item_comments").update();
+        jdbc.sql("DELETE FROM found_item_comments").update();
+        jdbc.sql("DELETE FROM lost_items").update();
+        jdbc.sql("DELETE FROM found_items").update();
         new TransactionTemplate(manager).executeWithoutResult(status -> {
             em.createQuery("delete from UserBlock").executeUpdate();
             em.createQuery("delete from PushDevice").executeUpdate();
@@ -129,6 +153,236 @@ class NotificationPersistenceTest {
     }
     private void due(String table, UUID id) {
         jdbc.sql("UPDATE " + table + " SET next_attempt_at=now()-interval '1 second' WHERE id=:id").param("id", id).update();
+    }
+
+    @ParameterizedTest
+    @EnumSource(PostType.class)
+    void commentMaterializationPreservesTargetAndCreatesDelivery(PostType postType) {
+        long postId = createPost(postType);
+        long commentId = createComment(postType, postId, "a@konkuk.ac.kr");
+        UUID eventId = jdbc.sql("SELECT id FROM notification_events").query(UUID.class).single();
+
+        Event event = store.claimEvent(5, 300).orElseThrow();
+        assertThat(event.id()).isEqualTo(eventId);
+        assertThat(event.kind()).isEqualTo(NotificationKind.COMMENT);
+        assertThat(event.postType()).isEqualTo(postType);
+        assertThat(event.postId()).isEqualTo(postId);
+        assertThat(event.commentId()).isEqualTo(commentId);
+        assertThat(event.roomId()).isNull();
+        assertThat(event.messageId()).isNull();
+
+        new TransactionTemplate(manager).executeWithoutResult(status -> store.appendComment(
+                new CommentCreated(postType, postId, commentId, senderId, recipientId, "hello")));
+        assertThat(count("notification_events")).isEqualTo(1);
+        assertThat(store.materialize(event)).isTrue();
+        assertThat(store.materialize(event)).isFalse();
+        assertThat(state("notification_events", eventId)).isEqualTo("DONE");
+        assertThat(count("notifications")).isEqualTo(1);
+        assertThat(count("notification_deliveries")).isEqualTo(1);
+        UUID notificationId = jdbc.sql("""
+                SELECT id FROM notifications
+                WHERE event_id=:event AND read_at IS NULL AND sequence>0
+                  AND title='A · test post' AND body='hello'
+                  AND created_at=(SELECT created_at FROM notification_events WHERE id=:event)
+                """).param("event", eventId).query(UUID.class).single();
+
+        Delivery delivery = store.claimDelivery(3, 300).orElseThrow();
+        assertThat(delivery.notificationId()).isEqualTo(notificationId);
+        assertThat(delivery.kind()).isEqualTo(NotificationKind.COMMENT);
+        assertThat(delivery.postType()).isEqualTo(postType);
+        assertThat(delivery.postId()).isEqualTo(postId);
+        assertThat(delivery.commentId()).isEqualTo(commentId);
+        assertThat(delivery.roomId()).isNull();
+        assertThat(delivery.messageId()).isNull();
+        assertThat(store.authorizeCommentDelivery(delivery)).isTrue();
+        var item = inbox.page(recipientId, null, null, 20).items().getFirst();
+        assertThat(item.type()).isEqualTo("COMMENT");
+        assertThat(item.postType()).isEqualTo(postType);
+        assertThat(item.postId()).isEqualTo(postId);
+        assertThat(item.commentId()).isEqualTo(commentId);
+        assertThat(item.roomId()).isNull();
+        assertThat(inbox.readOne(senderId, item.id())).isFalse();
+        assertThat(inbox.readOne(recipientId, item.id())).isTrue();
+        assertThat(store.authorizeCommentDelivery(delivery)).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(PostType.class)
+    void ownCommentAndRollbackDoNotCreateNotificationEvents(PostType type) {
+        long post = createPost(type);
+        createComment(type, post, "b@konkuk.ac.kr");
+        assertThat(count("notification_events")).isZero();
+        new TransactionTemplate(manager).executeWithoutResult(status -> {
+            createComment(type, post, "a@konkuk.ac.kr");
+            status.setRollbackOnly();
+        });
+        assertThat(count("notification_events")).isZero();
+        String table = type == PostType.LOST ? "lost_item_comments" : "found_item_comments";
+        assertThat(count(table)).isEqualTo(1);
+
+        jdbc.sql("""
+                CREATE FUNCTION reject_comment_event() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'test recording failure'; END $$;
+                """).update();
+        jdbc.sql("""
+                CREATE TRIGGER reject_comment_event BEFORE INSERT ON notification_events
+                FOR EACH ROW EXECUTE FUNCTION reject_comment_event()
+                """).update();
+        try {
+            assertThatThrownBy(() -> createComment(type, post, "a@konkuk.ac.kr"))
+                    .isInstanceOf(RuntimeException.class);
+            assertThat(count(table)).isEqualTo(1);
+            assertThat(count("notification_events")).isZero();
+        } finally {
+            jdbc.sql("DROP TRIGGER reject_comment_event ON notification_events").update();
+            jdbc.sql("DROP FUNCTION reject_comment_event()").update();
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(PostType.class)
+    void mixedInboxKeepsCommentsSeparateAndReadBoundaries(PostType type) {
+        long post = createPost(type);
+        createComment(type, post, "a@konkuk.ac.kr");
+        store.materialize(store.claimEvent(5, 300).orElseThrow());
+        createComment(type, post, "a@konkuk.ac.kr");
+        store.materialize(store.claimEvent(5, 300).orElseThrow());
+        send();
+        store.materialize(store.claimEvent(5, 300).orElseThrow());
+        send();
+        store.materialize(store.claimEvent(5, 300).orElseThrow());
+        assertThat(inbox.unreadCount(recipientId)).isEqualTo(3);
+        var first = inbox.page(recipientId, null, null, 1);
+        assertThat(first.items()).hasSize(1);
+        assertThat(first.items().getFirst().type()).isEqualTo("CHAT");
+        assertThat(first.items().getFirst().unreadMessages()).isEqualTo(2);
+        var second = inbox.page(recipientId, first.snapshotSequence(), first.nextBeforeSequence(), 1);
+        var third = inbox.page(recipientId, first.snapshotSequence(), second.nextBeforeSequence(), 1);
+        assertThat(second.items().getFirst().type()).isEqualTo("COMMENT");
+        assertThat(third.items().getFirst().type()).isEqualTo("COMMENT");
+        assertThat(second.items().getFirst().id()).isNotEqualTo(third.items().getFirst().id());
+        assertThat(inbox.readOne(recipientId, second.items().getFirst().id())).isTrue();
+        assertThat(inbox.unreadCount(recipientId)).isEqualTo(2);
+        createComment(type, post, "a@konkuk.ac.kr");
+        store.materialize(store.claimEvent(5, 300).orElseThrow());
+        assertThat(inbox.readThrough(recipientId, roomId, first.snapshotSequence())).isEqualTo(2);
+        assertThat(inbox.unreadCount(recipientId)).isEqualTo(2);
+        assertThat(inbox.readThrough(recipientId, null, first.snapshotSequence())).isEqualTo(1);
+        assertThat(inbox.unreadCount(recipientId)).isEqualTo(1);
+        assertThat(inbox.unreadCount(senderId)).isZero();
+    }
+
+    @ParameterizedTest
+    @EnumSource(PostType.class)
+    void deletedCommentCancelsPendingEventAndHidesExistingNotification(PostType type) {
+        long post = createPost(type);
+        long first = createComment(type, post, "a@konkuk.ac.kr");
+        Event pending = store.claimEvent(5, 300).orElseThrow();
+        deleteComment(type, post, first);
+        assertThat(store.materialize(pending)).isTrue();
+        assertThat(state("notification_events", pending.id())).isEqualTo("CANCELLED");
+        assertThat(count("notifications")).isZero();
+
+        long second = createComment(type, post, "a@konkuk.ac.kr");
+        store.materialize(store.claimEvent(5, 300).orElseThrow());
+        Delivery delivery = store.claimDelivery(3, 300).orElseThrow();
+        assertThat(store.authorizeCommentDelivery(delivery)).isTrue();
+        UUID id = inbox.page(recipientId, null, null, 20).items().getFirst().id();
+        deleteComment(type, post, second);
+        assertThat(store.authorizeCommentDelivery(delivery)).isFalse();
+        assertThat(inbox.page(recipientId, null, null, 20).items()).isEmpty();
+        assertThat(inbox.unreadCount(recipientId)).isZero();
+        assertThat(inbox.readOne(recipientId, id)).isFalse();
+    }
+
+    private void deleteComment(PostType type, long post, long comment) {
+        if (type == PostType.LOST) lostComments.delete("a@konkuk.ac.kr", post, comment);
+        else foundComments.delete("a@konkuk.ac.kr", post, comment);
+    }
+
+    @ParameterizedTest
+    @EnumSource(PostType.class)
+    void disabledCommentPushStillStoresInboxAndBlockedCommentsStayHidden(PostType type) {
+        long post = createPost(type);
+        settings.patch(recipientId, new NotificationPreferences.Patch(null, false, null, null, null));
+        createComment(type, post, "a@konkuk.ac.kr");
+        var push = mock(FcmPushSender.class);
+        var worker = new NotificationWorker(store, messages, targets, blocks, () -> push,
+                new NotificationWorker.Options(20, 300, 5, 3), settings, (user, room) -> {
+                    throw new AssertionError("Comments must not check chat presence");
+                });
+        worker.processEvents();
+        worker.processDeliveries();
+        assertThat(inbox.unreadCount(recipientId)).isEqualTo(1);
+        assertThat(jdbc.sql("SELECT status FROM notification_deliveries").query(String.class).single())
+                .isEqualTo("CANCELLED");
+        verifyNoInteractions(push);
+
+        new TransactionTemplate(manager).executeWithoutResult(status ->
+                em.persist(new com.finders.domain.block.UserBlock(recipientId, senderId)));
+        assertThat(inbox.page(recipientId, null, null, 20).items()).isEmpty();
+        assertThat(inbox.unreadCount(recipientId)).isZero();
+        doThrow(new AccessDeniedException("blocked"))
+                .when(blocks).requireCommunicationAllowed(senderId, recipientId);
+        createComment(type, post, "a@konkuk.ac.kr");
+        worker.processEvents();
+        assertThat(count("notifications")).isEqualTo(1);
+        assertThat(jdbc.sql("SELECT count(*) FROM notification_events WHERE status='CANCELLED'")
+                .query(Long.class).single()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @EnumSource(PostType.class)
+    void commentServiceThroughWorkerSendsToBothRegisteredPlatforms(PostType type) {
+        new TransactionTemplate(manager).executeWithoutResult(status ->
+                em.persist(new PushDevice(em.getReference(User.class, recipientId), PushPlatform.IOS, "ios-fid")));
+        long post = createPost(type);
+        long comment = createComment(type, post, "a@konkuk.ac.kr");
+        var push = mock(FcmPushSender.class);
+        when(push.sendComment(anyString(), anyString(), anyLong(), anyLong(), anyString(), anyString()))
+                .thenReturn(FcmPushSender.SendResult.SENT);
+        when(push.sendIosComment(anyString(), anyString(), anyLong(), anyLong(), anyString(), anyString()))
+                .thenReturn(FcmPushSender.SendResult.SENT);
+        var worker = new NotificationWorker(store, messages, targets, blocks, () -> push,
+                new NotificationWorker.Options(20, 300, 5, 3), settings, (user, room) -> false);
+        worker.processEvents();
+        worker.processDeliveries();
+        verify(push).sendComment("test-fid", type.name(), post, comment, "A · test post", "hello");
+        verify(push).sendIosComment("ios-fid", type.name(), post, comment, "A · test post", "hello");
+        assertThat(jdbc.sql("SELECT count(*) FROM notification_deliveries WHERE status='SENT'")
+                .query(Long.class).single()).isEqualTo(2);
+        assertThat(inbox.unreadCount(recipientId)).isEqualTo(1);
+        worker.processEvents();
+        worker.processDeliveries();
+        verifyNoMoreInteractions(push);
+    }
+
+    private long createPost(PostType type) {
+        return new TransactionTemplate(manager).execute(status -> {
+            User owner = em.getReference(User.class, recipientId);
+            if (type == PostType.LOST) {
+                var post = LostItem.builder().user(owner).title("test post").kind("test").content("body")
+                        .itemStatus(ItemStatus.SEARCHING).build();
+                em.persist(post);
+                return post.getId();
+            }
+            var post = FoundItem.builder().user(owner).title("test post").kind("test").content("body")
+                    .imageUrl("/test.png").itemStatus(ItemStatus.SEARCHING)
+                    .locationType(FoundLocationType.OUTDOOR).latitude(37.0).longitude(127.0).build();
+            em.persist(post);
+            return post.getId();
+        });
+    }
+
+    private long createComment(PostType type, long post, String email) {
+        if (type == PostType.LOST) {
+            var request = new LostItemCommentCreateRequest();
+            ReflectionTestUtils.setField(request, "content", "hello");
+            return lostComments.create(email, post, request).getId();
+        }
+        var request = new FoundItemCommentCreateRequest();
+        ReflectionTestUtils.setField(request, "content", "hello");
+        return foundComments.create(email, post, request).getId();
     }
 
     @Test void chatAndOutboxCommitTogetherAndDuplicateEventDoesNotDuplicateInbox() {

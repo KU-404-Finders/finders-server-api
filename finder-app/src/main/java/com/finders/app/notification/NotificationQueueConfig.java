@@ -27,6 +27,12 @@ public class NotificationQueueConfig {
     }
 
     @Bean
+    public CommentNotificationRecorder commentNotificationRecorder(NotificationStore store,
+            NotificationSchemaBootstrap.NotificationSchemaReady schema) {
+        return new CommentNotificationRecorder(store);
+    }
+
+    @Bean
     public NotificationWorker notificationWorker(NotificationStore store, ChatMessageRepository messages, PushTargets targets,
             UserBlockService blocks, ObjectProvider<FcmPushSender> sender,
             NotificationSettingsStore settings, ChatPresence presence,

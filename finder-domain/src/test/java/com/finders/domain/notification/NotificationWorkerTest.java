@@ -28,12 +28,12 @@ class NotificationWorkerTest {
     private final NotificationSettingsStore settings = mock(NotificationSettingsStore.class);
     private final NotificationWorker worker = new NotificationWorker(store, messages, targets, blocks, () -> sender, options, settings, (user, room) -> false);
     private final Event event = new Event(UUID.randomUUID(), UUID.randomUUID(), 1, 1L, 2L,
-            10L, 20L, "새 채팅 메시지", "hello");
+            10L, 20L, "새 채팅 메시지", "hello", NotificationKind.CHAT, null, null, null);
 
     private Delivery job(PushPlatform platform) {
         return new Delivery(UUID.randomUUID(), UUID.randomUUID(), 1, UUID.randomUUID(),
                 1L, 2L, 10L, 20L, "새 채팅 메시지", "hello", 30L, "test-fid", platform,
-                LocalDateTime.of(2026, 11, 4, 0, 0));
+                LocalDateTime.of(2026, 11, 4, 0, 0), NotificationKind.CHAT, null, null, null);
     }
 
     @org.junit.jupiter.api.BeforeEach void defaults() {
@@ -161,6 +161,81 @@ class NotificationWorkerTest {
         verify(store).finishDelivery(job, Outcome.CANCELLED);
         verify(store, never()).authorizeChatDelivery(any());
         verifyNoInteractions(sender);
+    }
+
+    private Delivery commentJob(PushPlatform platform) {
+        return new Delivery(UUID.randomUUID(), UUID.randomUUID(), 1, UUID.randomUUID(),
+                1L, 2L, null, null, "comment title", "hello", 30L, "test-fid", platform,
+                LocalDateTime.of(2026, 11, 4, 0, 0), NotificationKind.COMMENT,
+                com.finders.common.enums.PostType.LOST, 100L, 200L);
+    }
+
+    @ParameterizedTest @EnumSource(PushPlatform.class)
+    void commentsUseTheirOwnPreferenceAndNeverCheckChatPresence(PushPlatform platform) {
+        Delivery job = commentJob(platform);
+        when(store.claimDelivery(3, 300)).thenReturn(Optional.of(job), Optional.empty());
+        when(targets.isCurrent(job.target())).thenReturn(true);
+        when(store.authorizeCommentDelivery(job)).thenReturn(true);
+        var defaults = NotificationPreferences.DEFAULTS;
+        when(settings.get(2L)).thenReturn(new NotificationPreferences(false, true, true,
+                defaults.similarityThreshold(), defaults.quietHours()));
+        when(sender.sendComment(anyString(), anyString(), anyLong(), anyLong(), anyString(), anyString()))
+                .thenReturn(FcmPushSender.SendResult.SENT);
+        when(sender.sendIosComment(anyString(), anyString(), anyLong(), anyLong(), anyString(), anyString()))
+                .thenReturn(FcmPushSender.SendResult.SENT);
+        java.util.function.BiPredicate<Long, Long> watcher = (user, room) -> {
+            throw new AssertionError("Comments must not check chat presence");
+        };
+        new NotificationWorker(store, messages, targets, blocks, () -> sender, options, settings, watcher)
+                .processDeliveries();
+        if (platform == PushPlatform.ANDROID) {
+            verify(sender).sendComment("test-fid", "LOST", 100L, 200L, "comment title", "hello");
+        } else {
+            verify(sender).sendIosComment("test-fid", "LOST", 100L, 200L, "comment title", "hello");
+        }
+        verify(store).finishDelivery(job, Outcome.SENT);
+        verify(store, never()).authorizeChatDelivery(any());
+        verifyNoInteractions(messages);
+    }
+
+    @Test void disabledCommentPreferenceCancelsWithoutSending() {
+        Delivery job = commentJob(PushPlatform.IOS);
+        when(store.claimDelivery(3, 300)).thenReturn(Optional.of(job), Optional.empty());
+        when(targets.isCurrent(job.target())).thenReturn(true);
+        var defaults = NotificationPreferences.DEFAULTS;
+        when(settings.get(2L)).thenReturn(new NotificationPreferences(true, false, true,
+                defaults.similarityThreshold(), defaults.quietHours()));
+        worker.processDeliveries();
+        verify(store).finishDelivery(job, Outcome.CANCELLED);
+        verifyNoInteractions(sender);
+        verify(store, never()).authorizeCommentDelivery(any());
+    }
+
+    @Test void quietHoursCancelCommentWithoutSending() {
+        Delivery job = commentJob(PushPlatform.ANDROID);
+        when(store.claimDelivery(3, 300)).thenReturn(Optional.of(job), Optional.empty());
+        when(targets.isCurrent(job.target())).thenReturn(true);
+        var defaults = NotificationPreferences.DEFAULTS;
+        java.time.LocalTime now = java.time.LocalTime.now(java.time.ZoneOffset.UTC).withNano(0);
+        var quiet = new NotificationPreferences.QuietHours(true, now.minusHours(1), now.plusHours(1), "UTC");
+        when(settings.get(2L)).thenReturn(new NotificationPreferences(true, true, true,
+                defaults.similarityThreshold(), quiet));
+        worker.processDeliveries();
+        verify(store).finishDelivery(job, Outcome.CANCELLED);
+        verifyNoInteractions(sender);
+    }
+
+    @ParameterizedTest @EnumSource(FcmPushSender.SendResult.class)
+    void commentsRetainCleanupAndRetryPolicy(FcmPushSender.SendResult result) {
+        Delivery job = commentJob(PushPlatform.ANDROID);
+        when(store.claimDelivery(3, 300)).thenReturn(Optional.of(job), Optional.empty());
+        when(targets.isCurrent(job.target())).thenReturn(true);
+        when(store.authorizeCommentDelivery(job)).thenReturn(true);
+        when(sender.sendComment(anyString(), anyString(), anyLong(), anyLong(), anyString(), anyString()))
+                .thenReturn(result);
+        worker.processDeliveries();
+        if (result == FcmPushSender.SendResult.RETRYABLE_FAILURE) verify(store).failDelivery(job, 3);
+        else verify(store).finishDelivery(job, Outcome.valueOf(result.name()));
     }
 
     @Test void rejectsInvalidWorkerLimits() {

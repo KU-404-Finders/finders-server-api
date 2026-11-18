@@ -71,6 +71,42 @@ public class FcmPushSender {
         return send(message);
     }
 
+    public SendResult sendComment(String installationId, String postType, Long postId, Long commentId,
+                                  String title, String content) {
+        Message message = commentMessage(installationId, postType, postId, commentId, title, content)
+                .setAndroidConfig(AndroidConfig.builder().setPriority(AndroidConfig.Priority.HIGH).build())
+                .build();
+        return send(message);
+    }
+
+    public SendResult sendIosComment(String installationId, String postType, Long postId, Long commentId,
+                                     String title, String content) {
+        // Keep the existing chat-message badge contract; comments do not overwrite it.
+        Message message = commentMessage(installationId, postType, postId, commentId, title, content)
+                .setApnsConfig(ApnsConfig.builder()
+                        .putHeader("apns-push-type", "alert")
+                        .putHeader("apns-priority", "10")
+                        .setAps(Aps.builder()
+                                .setAlert(ApsAlert.builder().setTitle(title).setBody(preview(content)).build())
+                                .setSound("default")
+                                .build())
+                        .build())
+                .build();
+        return send(message);
+    }
+
+    private Message.Builder commentMessage(String installationId, String postType, Long postId,
+                                           Long commentId, String title, String content) {
+        return Message.builder()
+                .setFid(installationId)
+                .putData("type", "COMMENT")
+                .putData("postType", postType)
+                .putData("postId", postId.toString())
+                .putData("commentId", commentId.toString())
+                .putData("title", title)
+                .putData("body", preview(content));
+    }
+
     private Message.Builder chatMessage(String installationId, Long roomId, Long messageId, String title, String content) {
         return Message.builder()
                 .setFid(installationId)
@@ -88,7 +124,7 @@ public class FcmPushSender {
         } catch (FirebaseMessagingException exception) {
             MessagingErrorCode code = exception.getMessagingErrorCode();
 
-            log.warn("채팅 푸시 발송 실패 code={}", code);
+            log.warn("푸시 발송 실패 code={}", code);
 
             if (code == null) {
                 return SendResult.REJECTED;
