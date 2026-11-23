@@ -4,6 +4,7 @@ import com.finders.domain.block.UserBlockService;
 import com.finders.domain.chat.ChatMessageRepository;
 import com.finders.domain.notification.NotificationWork.*;
 import com.finders.domain.push.service.PushTargets;
+import com.finders.domain.push.domain.PushPlatform;
 import com.finders.external.push.FcmPushSender;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
@@ -88,8 +89,19 @@ public class NotificationWorker {
                 boolean enabled = switch (job.kind()) {
                     case CHAT -> preferences.chatEnabled();
                     case COMMENT -> preferences.commentEnabled();
+                    case MATCH -> preferences.similarItemEnabled();
                 };
-                if (!enabled || preferences.quietHours().includes(Instant.now()) || !canDeliver(job)) {
+                if (!enabled || preferences.quietHours().includes(Instant.now())) {
+                    store.finishDelivery(job, Outcome.CANCELLED);
+                    continue;
+                }
+                var match = job.kind() == NotificationKind.MATCH ? store.authorizeMatchDelivery(job) : java.util.Optional.<NotificationStore.MatchTarget>empty();
+                boolean authorized = switch (job.kind()) {
+                    case CHAT -> !watching.test(job.recipientId(), job.roomId()) && store.authorizeChatDelivery(job);
+                    case COMMENT -> store.authorizeCommentDelivery(job);
+                    case MATCH -> match.isPresent();
+                };
+                if (!authorized) {
                     store.finishDelivery(job, Outcome.CANCELLED);
                     continue;
                 }
@@ -106,6 +118,12 @@ public class NotificationWorker {
                         case IOS -> push.sendIosComment(job.installationId(), job.postType().name(), job.postId(),
                                 job.commentId(), job.title(), job.body());
                     };
+                    case MATCH -> {
+                        var target = match.orElseThrow();
+                        yield push.sendMatch(job.installationId(), job.platform() == PushPlatform.IOS,
+                                job.postType().name(), job.postId(), target.ownPostType().name(),
+                                target.ownPostIds().getFirst(), target.ownPostIds().size(), job.title(), job.body());
+                    }
                 };
                 switch (result) {
                     case SENT -> store.finishDelivery(job, Outcome.SENT);
@@ -124,12 +142,5 @@ public class NotificationWorker {
                 }
             }
         }
-    }
-
-    private boolean canDeliver(Delivery job) {
-        return switch (job.kind()) {
-            case CHAT -> !watching.test(job.recipientId(), job.roomId()) && store.authorizeChatDelivery(job);
-            case COMMENT -> store.authorizeCommentDelivery(job);
-        };
     }
 }

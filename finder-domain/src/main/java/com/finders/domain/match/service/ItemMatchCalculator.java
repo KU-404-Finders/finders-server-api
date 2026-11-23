@@ -8,6 +8,7 @@ import com.finders.common.enums.ItemStatus;
 import com.finders.domain.campus.service.CampusLocationMatchService;
 import com.finders.domain.embedding.domain.FeatureSnapshot;
 import com.finders.domain.embedding.domain.ItemEmbedding.ItemType;
+import com.finders.domain.embedding.domain.ItemEmbedding.Key;
 import com.finders.domain.embedding.service.ItemFeatureQueryService;
 import com.finders.domain.founditem.domain.FoundItem;
 import com.finders.domain.founditem.repository.FoundItemRepository;
@@ -24,6 +25,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.Comparator;
 import java.util.Map;
+import java.util.stream.Stream;
 import java.time.LocalDateTime;
 
 /** 비동기 워커에서만 후보를 계산한다. 조회 요청은 Redis 결과를 읽는다. */
@@ -60,16 +62,7 @@ public class ItemMatchCalculator {
     }
 
     private List<LostItemMatchResponse> rankLostItems(FoundItem foundItem, int limit) {
-        List<LostItem> candidates = lostItemRepository.findByItemStatusOrderByCreatedAtDesc(ItemStatus.SEARCHING);
-        FeatureSnapshot source = featureQueryService.loadFeatures(ItemType.FOUND, List.of(foundItem.getId()))
-                .get(foundItem.getId());
-        Map<Long, FeatureSnapshot> features = featureQueryService.loadFeatures(
-                ItemType.LOST, candidates.stream().map(LostItem::getId).toList());
-        return candidates.stream()
-                .map(candidate -> new ScoredCandidate<>(candidate, multimodalMatchScorer.score(
-                        locationMatchService.calculateTotalLocationMatchScore(candidate, foundItem),
-                        source, features.get(candidate.getId()), foundItem.getKind(), candidate.getKind())))
-                .filter(candidate -> candidate.score().locationScore() > 0.0)
+        return scoreLostItems(foundItem)
                 .sorted(scoreOrder(candidate -> candidate.item().getCreatedAt()))
                 .limit(limit)
                 .map(candidate -> LostItemMatchResponse.builder()
@@ -84,17 +77,21 @@ public class ItemMatchCalculator {
                 .toList();
     }
 
-    private List<FoundItemMatchResponse> rankFoundItems(LostItem lostItem, int limit) {
-        List<FoundItem> candidates = foundItemRepository.findByItemStatusOrderByCreatedAtDesc(ItemStatus.SEARCHING);
-        FeatureSnapshot source = featureQueryService.loadFeatures(ItemType.LOST, List.of(lostItem.getId()))
-                .get(lostItem.getId());
+    private Stream<ScoredCandidate<LostItem>> scoreLostItems(FoundItem foundItem) {
+        List<LostItem> candidates = lostItemRepository.findByItemStatusOrderByCreatedAtDesc(ItemStatus.SEARCHING);
+        FeatureSnapshot source = featureQueryService.loadFeatures(ItemType.FOUND, List.of(foundItem.getId()))
+                .get(foundItem.getId());
         Map<Long, FeatureSnapshot> features = featureQueryService.loadFeatures(
-                ItemType.FOUND, candidates.stream().map(FoundItem::getId).toList());
+                ItemType.LOST, candidates.stream().map(LostItem::getId).toList());
         return candidates.stream()
                 .map(candidate -> new ScoredCandidate<>(candidate, multimodalMatchScorer.score(
-                        locationMatchService.calculateTotalLocationMatchScore(lostItem, candidate),
-                        source, features.get(candidate.getId()), lostItem.getKind(), candidate.getKind())))
-                .filter(candidate -> candidate.score().locationScore() > 0.0)
+                        locationMatchService.calculateTotalLocationMatchScore(candidate, foundItem),
+                        source, features.get(candidate.getId()), foundItem.getKind(), candidate.getKind())))
+                .filter(candidate -> candidate.score().locationScore() > 0.0);
+    }
+
+    private List<FoundItemMatchResponse> rankFoundItems(LostItem lostItem, int limit) {
+        return scoreFoundItems(lostItem)
                 .sorted(scoreOrder(candidate -> candidate.item().getCreatedAt()))
                 .limit(limit)
                 .map(candidate -> FoundItemMatchResponse.builder()
@@ -107,6 +104,37 @@ public class ItemMatchCalculator {
                         .foundItem(toFoundItemSummary(candidate.item()))
                         .build())
                 .toList();
+    }
+
+    private Stream<ScoredCandidate<FoundItem>> scoreFoundItems(LostItem lostItem) {
+        List<FoundItem> candidates = foundItemRepository.findByItemStatusOrderByCreatedAtDesc(ItemStatus.SEARCHING);
+        FeatureSnapshot source = featureQueryService.loadFeatures(ItemType.LOST, List.of(lostItem.getId()))
+                .get(lostItem.getId());
+        Map<Long, FeatureSnapshot> features = featureQueryService.loadFeatures(
+                ItemType.FOUND, candidates.stream().map(FoundItem::getId).toList());
+        return candidates.stream()
+                .map(candidate -> new ScoredCandidate<>(candidate, multimodalMatchScorer.score(
+                        locationMatchService.calculateTotalLocationMatchScore(lostItem, candidate),
+                        source, features.get(candidate.getId()), lostItem.getKind(), candidate.getKind())))
+                .filter(candidate -> candidate.score().locationScore() > 0.0);
+    }
+
+    public record NotificationCandidate(long postId, double totalScore) {}
+
+    @Transactional(readOnly = true)
+    public List<NotificationCandidate> calculateNotificationCandidates(Key source) {
+        return switch (source.type()) {
+            case FOUND -> foundItemRepository.findByIdWithAssociatedBuildings(source.id())
+                    .filter(item -> item.getItemStatus() == ItemStatus.SEARCHING)
+                    .stream().flatMap(this::scoreLostItems)
+                    .map(candidate -> new NotificationCandidate(candidate.item().getId(), candidate.score().totalScore()))
+                    .toList();
+            case LOST -> lostItemRepository.findById(source.id())
+                    .filter(item -> item.getItemStatus() == ItemStatus.SEARCHING)
+                    .stream().flatMap(this::scoreFoundItems)
+                    .map(candidate -> new NotificationCandidate(candidate.item().getId(), candidate.score().totalScore()))
+                    .toList();
+        };
     }
 
     private static <T> Comparator<ScoredCandidate<T>> scoreOrder(

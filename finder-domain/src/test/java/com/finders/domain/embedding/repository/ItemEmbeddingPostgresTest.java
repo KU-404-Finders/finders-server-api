@@ -92,6 +92,7 @@ class ItemEmbeddingPostgresTest {
         try (Connection connection = dataSource.getConnection(); var statement = connection.createStatement()) {
             statement.execute(Files.readString(project.resolve("finder-app/src/main/resources/db/features-migration/V1__item_features.sql")));
             statement.execute(Files.readString(project.resolve("finder-app/src/main/resources/db/features-migration/V2__durable_feature_refresh.sql")));
+            statement.execute(Files.readString(project.resolve("finder-app/src/main/resources/db/features-migration/V3__match_notification_source.sql")));
         }
         repository = new ItemEmbeddingRepository(jdbc, JsonMapper.builder().build());
         assertThat(jdbc.sql("SELECT count(*) FROM item_search_documents").query(Integer.class).single()).isZero();
@@ -106,6 +107,19 @@ class ItemEmbeddingPostgresTest {
     @BeforeEach
     void cleanFixtures() {
         jdbc.sql("TRUNCATE lost_items, found_items, item_search_documents").update();
+    }
+
+    @Test
+    void postEditsEnableNotificationsButOperatorReindexDoesNot() {
+        insert("lost_items", 18L, null);
+        assertThat(jdbc.sql("SELECT notify_matches FROM item_search_documents WHERE item_id=18")
+                .query(Boolean.class).single()).isTrue();
+        jdbc.sql("SELECT request_item_features('LOST',18)").query(Boolean.class).single();
+        assertThat(jdbc.sql("SELECT notify_matches FROM item_search_documents WHERE item_id=18")
+                .query(Boolean.class).single()).isFalse();
+        jdbc.sql("UPDATE lost_items SET title='edited' WHERE id=18").update();
+        assertThat(jdbc.sql("SELECT notify_matches FROM item_search_documents WHERE item_id=18")
+                .query(Boolean.class).single()).isTrue();
     }
 
     @Test

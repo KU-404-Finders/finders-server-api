@@ -49,8 +49,8 @@ class NotificationMigrationTest {
             var emf = mock(EntityManagerFactory.class);
             bootstrap.notificationSchemaReady(source, emf);
             bootstrap.notificationSchemaReady(source, emf);
-            assertThat(jdbc.sql("SELECT count(*) FROM flyway_notification_schema_history WHERE success AND version IN ('1','2','3','4')")
-                    .query(Long.class).single()).isEqualTo(4);
+            assertThat(jdbc.sql("SELECT count(*) FROM flyway_notification_schema_history WHERE success AND version IN ('1','2','3','4','5')")
+                    .query(Long.class).single()).isEqualTo(5);
             assertThat(jdbc.sql("SELECT to_regclass('notification_chat_push_gates') IS NULL")
                     .query(Boolean.class).single()).isTrue();
             assertThat(jdbc.sql("SELECT count(*) FROM notification_events").query(Long.class).single()).isEqualTo(1);
