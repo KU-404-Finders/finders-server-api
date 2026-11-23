@@ -52,7 +52,7 @@ class NotificationControllerTest {
         UUID id = UUID.randomUUID();
         var item = new NotificationInbox.Item(id, "COMMENT", null, null, "new comment", "hello",
                 42L, Instant.parse("2026-11-18T00:00:00Z"), null, 1,
-                PostType.FOUND, 12L, 34L);
+                PostType.FOUND, 12L, 34L, null, null);
         when(inbox.page(7L, null, null, 20))
                 .thenReturn(new NotificationInbox.Page(List.of(item), 42L, null));
         mvc.perform(get("/api/v1/notifications").principal(auth))

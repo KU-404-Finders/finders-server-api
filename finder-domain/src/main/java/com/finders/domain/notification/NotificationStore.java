@@ -15,6 +15,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.Optional;
+import java.util.List;
+import java.util.Arrays;
 import java.util.UUID;
 
 @Repository
@@ -35,6 +37,45 @@ public class NotificationStore {
             )
             """;
 
+
+    // Use the same active-pair predicate in the inbox and just before sending.
+    static final String ACTIVE_MATCH_POSTS = """
+            SELECT CASE WHEN e.post_type='FOUND' THEN p.lost_post_id ELSE p.found_post_id END AS own_id
+            FROM notification_match_pairs p
+            JOIN lost_items l ON l.id=p.lost_post_id AND l.item_status='SEARCHING'
+            JOIN found_items f ON f.id=p.found_post_id AND f.item_status='SEARCHING'
+            WHERE p.event_id=e.id
+              AND ((e.post_type='FOUND' AND f.id=e.post_id AND f.user_id=e.sender_id AND l.user_id=e.recipient_id)
+                OR (e.post_type='LOST' AND l.id=e.post_id AND l.user_id=e.sender_id AND f.user_id=e.recipient_id))
+            """;
+
+    static final String MATCH_POST_IDS = "ARRAY(" + ACTIVE_MATCH_POSTS + " ORDER BY own_id)";
+
+    void materializeMatch(UUID eventId, long recipientId, String title, String body) {
+        jdbc.sql("UPDATE notification_events SET title=:title,body=:body WHERE id=:id")
+                .param("id", eventId).param("title", title).param("body", body).update();
+        insertNotification(eventId, recipientId, false);
+    }
+
+    record MatchTarget(PostType ownPostType, List<Long> ownPostIds) {}
+
+    @Transactional(readOnly = true)
+    public Optional<MatchTarget> authorizeMatchDelivery(Delivery job) {
+        return jdbc.sql("""
+                SELECT
+                """ + MATCH_POST_IDS + """
+                    AS own_post_ids
+                FROM notification_deliveries d
+                JOIN notifications n ON n.id=d.notification_id
+                JOIN notification_events e ON e.id=n.event_id
+                WHERE d.id=:id AND d.status='PROCESSING' AND d.lease_token=:token AND d.lease_until>now()
+                  AND n.kind='MATCH' AND n.read_at IS NULL
+                """).param("id", job.id()).param("token", job.leaseToken())
+                .query((rs, row) -> new MatchTarget(
+                        job.postType() == PostType.FOUND ? PostType.LOST : PostType.FOUND,
+                        Arrays.asList((Long[]) rs.getArray("own_post_ids").getArray())))
+                .optional().filter(target -> !target.ownPostIds().isEmpty());
+    }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void appendChat(ChatMessageSent event) {
@@ -128,41 +169,34 @@ public class NotificationStore {
                 .query(Boolean.class)
                 .optional()
                 .orElse(true);
+        insertNotification(event.id(), event.recipientId(), alreadyRead);
+        return true;
+    }
+
+    private void insertNotification(UUID eventId, long recipientId, boolean alreadyRead) {
         long sequence = jdbc.sql("""
                 INSERT INTO notification_sequences(user_id,last_sequence) VALUES (:recipient,1)
                 ON CONFLICT (user_id) DO UPDATE SET last_sequence=notification_sequences.last_sequence+1
                 RETURNING last_sequence
-                """).param("recipient", event.recipientId()).query(Long.class).single();
-        UUID notificationId = UUID.randomUUID();
+                """).param("recipient", recipientId).query(Long.class).single();
         jdbc.sql("""
                 INSERT INTO notifications (
                     id,event_id,recipient_id,kind,room_id,message_id,
                     post_type,post_id,comment_id,title,body,sequence,created_at,read_at
                 )
-                VALUES (
-                    :id,:event,:recipient,:kind,:room,:message,
-                    :postType,:post,:comment,:title,:body,:sequence,
-                    (SELECT created_at FROM notification_events WHERE id=:event),
-                    CASE WHEN :alreadyRead THEN now() END
-                )
+                SELECT :id,id,recipient_id,kind,room_id,CASE WHEN kind='CHAT' THEN source_id END,
+                       post_type,post_id,comment_id,title,body,:sequence,created_at,
+                       CASE WHEN :alreadyRead THEN now() END
+                FROM notification_events WHERE id=:event
                 ON CONFLICT (event_id) DO NOTHING
-                """)
-                .param("id", notificationId).param("event", event.id())
-                .param("recipient", event.recipientId()).param("kind", event.kind().name())
-                .param("room", event.roomId(), java.sql.Types.BIGINT)
-                .param("message", event.messageId(), java.sql.Types.BIGINT)
-                .param("postType", event.postType() == null ? null : event.postType().name(),
-                        java.sql.Types.VARCHAR)
-                .param("post", event.postId(), java.sql.Types.BIGINT)
-                .param("comment", event.commentId(), java.sql.Types.BIGINT)
-                .param("title", event.title()).param("body", event.body())
+                """).param("id", UUID.randomUUID()).param("event", eventId)
                 .param("sequence", sequence).param("alreadyRead", alreadyRead).update();
-        if (alreadyRead) return true;
+        if (alreadyRead) return;
         UUID storedId = jdbc.sql("SELECT id FROM notifications WHERE event_id=:event")
-                .param("event", event.id()).query(UUID.class).single();
+                .param("event", eventId).query(UUID.class).single();
         // Snapshot only current registrations; new logins do not receive the entire historical backlog.
         var devices = jdbc.sql("SELECT id,installation_id,platform,updated_at FROM push_devices WHERE user_id=:user")
-                .param("user", event.recipientId()).query((rs, n) -> new Device(rs.getLong("id"),
+                .param("user", recipientId).query((rs, n) -> new Device(rs.getLong("id"),
                         rs.getString("installation_id"), rs.getString("platform"),
                         rs.getObject("updated_at", LocalDateTime.class))).list();
         for (Device device : devices) {
@@ -175,7 +209,6 @@ public class NotificationStore {
                     .param("device", device.id()).param("fid", device.fid())
                     .param("platform", device.platform()).param("registered", device.registered()).update();
         }
-        return true;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

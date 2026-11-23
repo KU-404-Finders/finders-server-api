@@ -116,7 +116,7 @@ class ItemEmbeddingServiceTest {
         var order = inOrder(repository, events);
         order.verify(repository).completeText(eq(job), any(), any());
         order.verify(repository).release(job);
-        order.verify(events).publishEvent(new ItemFeaturesChangedEvent(job.key(), job.generation()));
+        order.verify(events).publishEvent(new ItemFeaturesChangedEvent(job.key(), job.generation(), refresh.token()));
         order.verify(repository).acknowledgeRefresh(refresh);
     }
     @Test

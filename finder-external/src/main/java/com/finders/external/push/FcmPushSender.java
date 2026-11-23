@@ -83,16 +83,39 @@ public class FcmPushSender {
                                      String title, String content) {
         // Keep the existing chat-message badge contract; comments do not overwrite it.
         Message message = commentMessage(installationId, postType, postId, commentId, title, content)
-                .setApnsConfig(ApnsConfig.builder()
-                        .putHeader("apns-push-type", "alert")
-                        .putHeader("apns-priority", "10")
-                        .setAps(Aps.builder()
-                                .setAlert(ApsAlert.builder().setTitle(title).setBody(preview(content)).build())
-                                .setSound("default")
-                                .build())
-                        .build())
+                .setApnsConfig(postAlert(title, content))
                 .build();
         return send(message);
+    }
+
+    private ApnsConfig postAlert(String title, String content) {
+        return ApnsConfig.builder()
+                .putHeader("apns-push-type", "alert")
+                .putHeader("apns-priority", "10")
+                .setAps(Aps.builder()
+                        .setAlert(ApsAlert.builder().setTitle(title).setBody(preview(content)).build())
+                        .setSound("default")
+                        .build())
+                .build();
+    }
+
+    public SendResult sendMatch(String installationId, boolean ios, String postType, long postId,
+                                String ownPostType, long ownPostId, int matchCount, String title, String content) {
+        var message = Message.builder().setFid(installationId)
+                .putData("type", "MATCH")
+                .putData("postType", postType)
+                .putData("postId", Long.toString(postId))
+                .putData("ownPostType", ownPostType)
+                .putData("ownPostId", Long.toString(ownPostId))
+                .putData("matchCount", Integer.toString(matchCount))
+                .putData("title", title)
+                .putData("body", preview(content));
+        if (ios) {
+            message.setApnsConfig(postAlert(title, content));
+        } else {
+            message.setAndroidConfig(AndroidConfig.builder().setPriority(AndroidConfig.Priority.HIGH).build());
+        }
+        return send(message.build());
     }
 
     private Message.Builder commentMessage(String installationId, String postType, Long postId,

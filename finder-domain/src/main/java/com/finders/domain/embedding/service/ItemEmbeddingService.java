@@ -63,7 +63,7 @@ public class ItemEmbeddingService {
             var refresh=next.get();
             try {
                 // Synchronous listeners must propagate delivery failures; ACK follows successful publication only.
-                events.publishEvent(new ItemFeaturesChangedEvent(refresh.key(),refresh.generation()));
+                events.publishEvent(new ItemFeaturesChangedEvent(refresh.key(),refresh.generation(),refresh.token()));
                 repository.acknowledgeRefresh(refresh);
             } catch (RuntimeException failure) {
                 log.warn("Feature refresh delivery failed itemType={} itemId={} attempt={} failureType={}",

@@ -11,6 +11,12 @@ import com.finders.domain.founditem.repository.FoundItemRepository;
 import com.finders.domain.founditem.service.FoundItemCommentService;
 import com.finders.domain.block.UserBlockService;
 import com.finders.domain.chat.*;
+import com.finders.domain.embedding.domain.ItemEmbedding;
+import com.finders.domain.embedding.domain.ItemFeaturesChangedEvent;
+import com.finders.domain.match.service.ItemMatchCalculator;
+import com.finders.domain.match.service.ItemMatchCalculator.NotificationCandidate;
+import org.springframework.context.ApplicationEventPublisher;
+import tools.jackson.databind.json.JsonMapper;
 import com.finders.domain.notification.NotificationWork.*;
 import com.finders.domain.push.domain.*;
 import com.finders.domain.push.repository.PushDeviceRepository;
@@ -58,7 +64,7 @@ class NotificationPersistenceTest {
             com.finders.domain.block.UserBlockRepository.class})
     @Import({NotificationStore.class, ChatNotificationRecorder.class, ChatService.class,
             PushTargets.class, NotificationInbox.class, NotificationSettingsStore.class, UserWithdrawalService.class,
-            CommentNotificationRecorder.class, LostItemCommentService.class, FoundItemCommentService.class})
+            CommentNotificationRecorder.class, MatchNotificationRecorder.class, LostItemCommentService.class, FoundItemCommentService.class})
     static class Config {
         @Bean DataSource dataSource() {
             String base = System.getenv("NOTIFICATION_TEST_JDBC_URL");
@@ -80,11 +86,19 @@ class NotificationPersistenceTest {
             return factory;
         }
         @Bean JpaTransactionManager transactionManager(EntityManagerFactory emf) { return new JpaTransactionManager(emf); }
+        @Bean ItemMatchCalculator calculator() { return mock(ItemMatchCalculator.class); }
+        @Bean JsonMapper json() { return JsonMapper.builder().build(); }
         @Bean JdbcClient jdbcClient(DataSource source) { return JdbcClient.create(source); }
         @Bean UserBlockService blocks() { return mock(UserBlockService.class); }
         @Bean ChatPostLookup posts() { return mock(ChatPostLookup.class); }
         @Bean String queueSchema(DataSource source, EntityManagerFactory emf) throws Exception {
             try (var connection = source.getConnection(); var sql = connection.createStatement()) {
+                sql.execute("""
+                        CREATE TABLE item_search_documents (
+                            item_type text, item_id bigint, source_generation bigint,
+                            feature_refresh_token uuid, active boolean, notify_matches boolean, PRIMARY KEY(item_type,item_id)
+                        )
+                        """);
                 sql.execute(Files.readString(Path.of(
                         "../finder-app/src/main/resources/db/notification-migration/V1__durable_chat_notifications.sql")));
                 sql.execute(Files.readString(Path.of(
@@ -93,6 +107,8 @@ class NotificationPersistenceTest {
                         "../finder-app/src/main/resources/db/notification-migration/V3__remove_chat_push_interval.sql")));
                 sql.execute(Files.readString(Path.of(
                         "../finder-app/src/main/resources/db/notification-migration/V4__comment_notifications.sql")));
+                sql.execute(Files.readString(Path.of(
+                        "../finder-app/src/main/resources/db/notification-migration/V5__similar_item_notifications.sql")));
             }
             return "ready";
         }
@@ -101,6 +117,8 @@ class NotificationPersistenceTest {
     @Autowired LostItemCommentService lostComments;
     @Autowired FoundItemCommentService foundComments;
     @Autowired NotificationStore store;
+    @Autowired ItemMatchCalculator calculator;
+    @Autowired ApplicationEventPublisher events;
     @Autowired NotificationInbox inbox;
     @Autowired NotificationSettingsStore settings;
     @Autowired ChatService chats;
@@ -118,6 +136,8 @@ class NotificationPersistenceTest {
 
     @BeforeEach void prepare() {
         jdbc.sql("TRUNCATE notification_events CASCADE").update();
+        jdbc.sql("TRUNCATE notification_match_refreshes,item_search_documents").update();
+        reset(calculator);
         jdbc.sql("DELETE FROM lost_item_comments").update();
         jdbc.sql("DELETE FROM found_item_comments").update();
         jdbc.sql("DELETE FROM lost_items").update();
@@ -359,9 +379,86 @@ class NotificationPersistenceTest {
         verifyNoMoreInteractions(push);
     }
 
+    @ParameterizedTest
+    @EnumSource(PostType.class)
+    void matchRefreshGroupsPairsAndNeverReplaysQuietHoursOrReverseMatches(PostType sourceType) {
+        PostType ownType = sourceType == PostType.FOUND ? PostType.LOST : PostType.FOUND;
+        long source = createPost(sourceType, senderId);
+        long first = createPost(ownType);
+        long second = createPost(ownType);
+        long belowThreshold = createPost(ownType);
+        long self = createPost(ownType, senderId);
+        ItemFeaturesChangedEvent event = refresh(sourceType, source);
+        when(calculator.calculateNotificationCandidates(event.key())).thenReturn(List.of(
+                new NotificationCandidate(first, 0.60), new NotificationCandidate(second, 0.50),
+                new NotificationCandidate(belowThreshold, 0.49), new NotificationCandidate(self, 0.90)));
+        java.time.LocalTime now = java.time.LocalTime.now(java.time.ZoneOffset.UTC).withNano(0);
+        settings.patch(recipientId, new NotificationPreferences.Patch(null, null, null, null,
+                new NotificationPreferences.QuietPatch(true, now.minusHours(1), now.plusHours(1), "UTC")));
+
+        jdbc.sql("UPDATE item_search_documents SET notify_matches=false").update();
+        events.publishEvent(event);
+        jdbc.sql("UPDATE item_search_documents SET notify_matches=true").update();
+        events.publishEvent(new ItemFeaturesChangedEvent(event.key(), 0, event.refreshToken()));
+        assertThat(inbox.unreadCount(recipientId)).isZero();
+        events.publishEvent(event);
+        var item = inbox.page(recipientId, null, null, 20).items().getFirst();
+        assertThat(item.type()).isEqualTo("MATCH");
+        assertThat(item.postType()).isEqualTo(sourceType);
+        assertThat(item.postId()).isEqualTo(source);
+        assertThat(item.ownPostType()).isEqualTo(ownType);
+        assertThat(item.ownPostIds()).containsExactly(first, second);
+        assertThat(item.body()).contains("2건");
+        assertThat(inbox.unreadCount(recipientId)).isEqualTo(1);
+        assertThat(inbox.unreadCount(senderId)).isZero();
+
+        var push = mock(FcmPushSender.class);
+        var worker = new NotificationWorker(store, messages, targets, blocks, () -> push,
+                new NotificationWorker.Options(20, 300, 5, 3), settings, (user, room) -> false);
+        worker.processDeliveries();
+        verifyNoInteractions(push);
+        assertThat(jdbc.sql("SELECT status FROM notification_deliveries").query(String.class).single())
+                .isEqualTo("CANCELLED");
+
+        settings.patch(recipientId, new NotificationPreferences.Patch(null, null, null, new java.math.BigDecimal("0.45"),
+                new NotificationPreferences.QuietPatch(false, null, null, null)));
+        events.publishEvent(event);
+        verify(calculator, times(1)).calculateNotificationCandidates(event.key());
+        assertThat(count("notification_match_pairs")).isEqualTo(2);
+        var reverse = refresh(ownType, first);
+        when(calculator.calculateNotificationCandidates(reverse.key()))
+                .thenReturn(List.of(new NotificationCandidate(source, 0.99)));
+        events.publishEvent(reverse);
+        assertThat(count("notifications")).isEqualTo(1);
+
+        when(push.sendMatch(anyString(), anyBoolean(), anyString(), anyLong(), anyString(), anyLong(),
+                anyInt(), anyString(), anyString())).thenReturn(FcmPushSender.SendResult.SENT);
+        events.publishEvent(refresh(sourceType, source));
+        worker.processDeliveries();
+        verify(push).sendMatch(eq("test-fid"), eq(false), eq(sourceType.name()), eq(source),
+                eq(ownType.name()), eq(belowThreshold), eq(1), anyString(), anyString());
+        assertThat(count("notification_match_pairs")).isEqualTo(3);
+        assertThat(inbox.readOne(recipientId, item.id())).isTrue();
+        assertThat(inbox.unreadCount(recipientId)).isEqualTo(1);
+    }
+
+    private ItemFeaturesChangedEvent refresh(PostType type, long id) {
+        UUID token = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO item_search_documents VALUES (:type,:id,1,:token,true,true)
+                ON CONFLICT (item_type,item_id) DO UPDATE SET feature_refresh_token=excluded.feature_refresh_token
+                """).param("type", type.name()).param("id", id).param("token", token).update();
+        return new ItemFeaturesChangedEvent(new ItemEmbedding.Key(ItemEmbedding.ItemType.valueOf(type.name()), id),
+                1, token);
+    }
+
     private long createPost(PostType type) {
+        return createPost(type, recipientId);
+    }
+
+    private long createPost(PostType type, long ownerId) {
         return new TransactionTemplate(manager).execute(status -> {
-            User owner = em.getReference(User.class, recipientId);
+            User owner = em.getReference(User.class, ownerId);
             if (type == PostType.LOST) {
                 var post = LostItem.builder().user(owner).title("test post").kind("test").content("body")
                         .itemStatus(ItemStatus.SEARCHING).build();

@@ -1,8 +1,12 @@
 package com.finders.app.notification;
 
+import com.finders.app.embedding.FeatureSchemaBootstrap;
 import com.finders.domain.block.UserBlockService;
 import com.finders.domain.chat.ChatMessageRepository;
 import com.finders.domain.notification.*;
+import com.finders.domain.match.service.ItemMatchCalculator;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.databind.json.JsonMapper;
 import com.finders.domain.push.service.PushTargets;
 import com.finders.external.push.FcmPushSender;
 import com.finders.external.redis.service.ChatPresence;
@@ -30,6 +34,15 @@ public class NotificationQueueConfig {
     public CommentNotificationRecorder commentNotificationRecorder(NotificationStore store,
             NotificationSchemaBootstrap.NotificationSchemaReady schema) {
         return new CommentNotificationRecorder(store);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "finders.features.enabled", havingValue = "true")
+    public MatchNotificationRecorder matchNotificationRecorder(JdbcClient jdbc, JsonMapper json,
+            ItemMatchCalculator calculator, NotificationStore store,
+            NotificationSchemaBootstrap.NotificationSchemaReady schema,
+            FeatureSchemaBootstrap.FeatureSchemaReady featureSchema) {
+        return new MatchNotificationRecorder(jdbc, json, calculator, store);
     }
 
     @Bean

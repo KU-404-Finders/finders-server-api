@@ -2,8 +2,8 @@
 
 ## 구현 범위
 
-채팅·댓글의 원본 사건, 알림함 행, 기기별 발송 작업을 PostgreSQL에 저장한다.
-알림함 HTTP API, 읽음, 설정, 채팅방별 묶음 및 푸시 정책은 [알림함 API](notification-inbox.md)에 있다. 매칭, 날씨는 후속 단계다.
+채팅·댓글·유사 게시글의 원본 사건, 알림함 행, 기기별 발송 작업을 PostgreSQL에 저장한다.
+알림함 HTTP API, 읽음, 설정, 채팅방별 묶음 및 푸시 정책은 [알림함 API](notification-inbox.md)에 있다.
 Android/iOS 코드는 바꾸지 않는다. 기존 `type=CHAT`, `roomId`, `messageId`, `title`, `body` payload를 유지한다.
 새로 기록한 채팅 알림 제목은 발신자 이름과 저장된 채팅방 제목을 사용한다. 미리보기에는 생략 기호를 포함해 최대 50 코드 포인트를 넣는다.
 
@@ -112,6 +112,13 @@ docker exec finders-db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SEL
 
 API 경로는 채팅 알림과 동일하므로 OpenAPI 경로 존재만으로 댓글 버전 배포를 확인할 수 없다.
 이미지 digest, V4 이력과 실제 댓글 생성 결과를 함께 확인한다.
+
+## 유사 게시글 알림 홈서버 적용
+
+1. 기존 GitHub Actions 배포로 새 서버 이미지를 적용한다. AI 특징 추출은 기존 `features` 프로필과 AI 서비스가 실행되어 있어야 하고, 알림 모드는 `FINDERS_NOTIFICATIONS_ENABLED=true`를 사용한다. 실제 기기 발송은 기존 `FINDERS_PUSH_ENABLED=true`와 Firebase 설정을 사용한다.
+2. 서버 health 및 Flyway 이력의 `flyway_feature_schema_history` V3와 `flyway_notification_schema_history` V5 성공을 확인한다. 두 SQL은 각 기능이 켜진 새 서버가 시작할 때 자동 적용된다.
+3. 두 계정으로 활성 상태 분실 글과 새 습득 글을 준비한 뒤, 조건을 만족한 경우 기존 글 작성자의 알림함과 기기 수신을 확인한다. 상대 글 이동, 같은 쌍 재알림 방지, 방해 금지 중 알림함 저장을 확인한다.
+4. 이미지 롤백 시 유사 게시글 알림이 이미 생성된 DB를 CHAT/COMMENT 전용 워커로 처리하지 않도록 알림 모드를 끈 뒤 복구한다. 적용된 마이그레이션과 게시글 쌍 기록은 보존한다.
 
 ## 검증과 운영 확인
 
