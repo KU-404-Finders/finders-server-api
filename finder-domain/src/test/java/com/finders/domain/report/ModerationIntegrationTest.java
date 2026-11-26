@@ -162,4 +162,24 @@ class ModerationIntegrationTest {
         blocks.requireCommunicationAllowed(a.getId(), b.getId());
         assertThat(blockRows.count()).isZero();
     }
+
+    @Test void blockNamesComeFromCurrentUsersAndPreserveListOrder() {
+        var first = blocks.block("a", b.getId());
+        blocks.block("a", c.getId());
+        assertThat(first.blockedUserName()).isEqualTo("b");
+        org.springframework.test.util.ReflectionTestUtils.setField(b, "name", "변경된 이름");
+        users.saveAndFlush(b);
+
+        var list = blocks.mine("a", 0);
+        assertThat(list).extracting(row -> row.blockedUserId()).containsExactly(c.getId(), b.getId());
+        assertThat(list).extracting(row -> row.blockedUserName()).containsExactly("c", "변경된 이름");
+        assertThat(list.getLast().createdAt()).isEqualTo(first.createdAt());
+        assertThat(blocks.block("a", b.getId()).blockedUserName()).isEqualTo("변경된 이름");
+        assertThat(blocks.mine("b", 0)).isEmpty();
+        assertThat(blocks.mine("a", 1)).isEmpty();
+
+        // Support older orphaned block rows even when withdrawal cleanup was not run.
+        users.deleteById(c.getId());
+        assertThat(blocks.mine("a", 0).getFirst().blockedUserName()).isEqualTo("탈퇴한 사용자");
+    }
 }

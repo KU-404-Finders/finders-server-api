@@ -47,12 +47,24 @@ class ReportControllerTest {
                 .andExpect(jsonPath("$.data[4].code").value("OTHER"));
     }
     @Test void blockAndUnblockCannotSpecifyAnotherActor() throws Exception {
-        when(blocks.block("alice", 2L)).thenReturn(new BlockResponse(2L, Instant.parse("2026-10-27T08:00:00Z")));
+        when(blocks.block("alice", 2L)).thenReturn(new BlockResponse(2L, Instant.parse("2026-10-27T08:00:00Z"), "채팅테스트B"));
         mvc.perform(post("/api/v1/users/2/block").principal(() -> "alice"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.blockedUserId").value(2));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.blockedUserId").value(2))
+                .andExpect(jsonPath("$.data.blockedUserName").value("채팅테스트B"));
         mvc.perform(delete("/api/v1/users/2/block").principal(() -> "alice"))
                 .andExpect(status().isOk());
         verify(blocks).block("alice", 2L);
         verify(blocks).unblock("alice", 2L);
+    }
+
+    @Test void blockListIncludesServerProvidedNames() throws Exception {
+        when(blocks.mine("alice", 0)).thenReturn(java.util.List.of(
+                new BlockResponse(2L, Instant.parse("2026-10-27T08:00:00Z"), "채팅테스트B")));
+        mvc.perform(get("/api/v1/users/me/blocks").principal(() -> "alice"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].blockedUserId").value(2))
+                .andExpect(jsonPath("$.data[0].createdAt").value("2026-10-27T08:00:00Z"))
+                .andExpect(jsonPath("$.data[0].blockedUserName").value("채팅테스트B"));
+        verify(blocks).mine("alice", 0);
     }
 }
