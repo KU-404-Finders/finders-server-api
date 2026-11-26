@@ -69,7 +69,10 @@
 | DELETE /api/v1/users/2/block | 로그인한 사용자가 설정한 2번 회원 차단 해제. Body 없음 |
 | GET /api/v1/users/me/blocks?page=0 | 본인의 차단 목록, 최신순, 페이지당 50개 |
 
-차단 성공 data: `{"blockedUserId":2,"createdAt":"2026-10-27T08:00:00Z"}`.
+차단 성공 data: `{"blockedUserId":2,"createdAt":"2026-10-27T08:00:00Z","blockedUserName":"채팅테스트B"}`.
+`GET /api/v1/users/me/blocks`의 각 항목에도 `blockedUserName`이 포함됩니다.
+이름은 서버의 현재 사용자 정보에서 일괄 조회하므로 iOS/Android 모두 이 값을 표시하세요.
+대상 사용자가 없는 이전 차단 기록은 `탈퇴한 사용자`로 표시합니다. DB 스키마 변경은 필요 없습니다.
 중복 차단/이미 해제된 차단의 해제는 성공합니다. 자기 자신/존재하지 않는 회원의 차단은 400입니다.
 차단 해제는 상대가 나를 차단한 기록에는 영향을 주지 않습니다.
 

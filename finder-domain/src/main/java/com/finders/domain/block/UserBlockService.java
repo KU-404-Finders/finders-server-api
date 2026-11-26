@@ -22,11 +22,13 @@ public class UserBlockService {
     @Transactional
     public BlockResponse block(String email, Long target) {
         Long id = actor(email);
-        if (target == null || target < 1 || target.equals(id) || !users.existsById(target))
+        if (target == null || target < 1 || target.equals(id))
             throw new IllegalArgumentException("다른 회원의 유효한 ID가 필요합니다.");
+        var targetUser = users.findById(target)
+                .orElseThrow(() -> new IllegalArgumentException("다른 회원의 유효한 ID가 필요합니다."));
         users.findByIdForModeration(id).orElseThrow(() -> new AccessDeniedException("활성 회원이 아닙니다."));
         var saved = blocks.findByBlockerIdAndBlockedId(id, target).orElseGet(() -> blocks.save(new UserBlock(id, target)));
-        return new BlockResponse(saved.getBlockedId(), saved.getCreatedAt());
+        return new BlockResponse(saved.getBlockedId(), saved.getCreatedAt(), targetUser.getName());
     }
     @Transactional
     public void unblock(String email, Long target) {
@@ -37,8 +39,15 @@ public class UserBlockService {
     }
     public List<BlockResponse> mine(String email, int page) {
         if (page < 0) throw new IllegalArgumentException("page는 0 이상이어야 합니다.");
-        return blocks.findByBlockerIdOrderByIdDesc(actor(email), PageRequest.of(page, 50)).stream()
-                .map(b -> new BlockResponse(b.getBlockedId(), b.getCreatedAt())).toList();
+        var pageBlocks = blocks.findByBlockerIdOrderByIdDesc(actor(email), PageRequest.of(page, 50)).getContent();
+        if (pageBlocks.isEmpty()) return List.of();
+        var targetIds = pageBlocks.stream().map(UserBlock::getBlockedId).distinct().toList();
+        Map<Long, String> names = new HashMap<>();
+        users.findAllById(targetIds).forEach(user -> names.put(user.getId(), user.getName()));
+        return pageBlocks.stream()
+                .map(block -> new BlockResponse(block.getBlockedId(), block.getCreatedAt(),
+                        names.getOrDefault(block.getBlockedId(), "탈퇴한 사용자")))
+                .toList();
     }
     public List<Long> blockedIds(String email) {
         return email == null ? List.of() : blocks.findBlockedIds(actor(email));
