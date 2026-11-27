@@ -107,9 +107,11 @@ public class NotificationWorker {
                 }
                 var result = switch (job.kind()) {
                     case CHAT -> switch (job.platform()) {
-                        case ANDROID -> push.sendChat(job.installationId(), job.roomId(), job.messageId(),
+                        case ANDROID -> push.sendChat(job.installationId(), job.recipientId(),
+                                job.roomId(), job.messageId(),
                                 job.title(), job.body());
-                        case IOS -> push.sendIosChat(job.installationId(), job.roomId(), job.messageId(),
+                        case IOS -> push.sendIosChat(job.installationId(), job.recipientId(),
+                                job.roomId(), job.messageId(),
                                 job.title(), job.body(), messages.countUnreadForUser(job.recipientId()));
                     };
                     case COMMENT -> switch (job.platform()) {

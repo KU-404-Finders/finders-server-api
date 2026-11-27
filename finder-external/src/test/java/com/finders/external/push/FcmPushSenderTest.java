@@ -26,7 +26,7 @@ class FcmPushSenderTest {
     void sendsDataMessageToFidWithChatNavigationAndHighPriority() throws Exception {
         when(messaging.send(any(Message.class))).thenReturn("test-message-id");
 
-        assertThat(sender.sendChat("test-fid", 12L, 34L, "안녕하세요"))
+        assertThat(sender.sendChat("test-fid", 56L, 12L, 34L, "안녕하세요"))
                 .isEqualTo(SENT);
 
         Message message = sentMessage();
@@ -37,6 +37,7 @@ class FcmPushSenderTest {
         assertThat(ReflectionTestUtils.getField(message, "apnsConfig")).isNull();
         assertThat(data(message)).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "type", "CHAT",
+                "recipientUserId", "56",
                 "roomId", "12",
                 "messageId", "34",
                 "title", "새 채팅 메시지",
@@ -52,7 +53,7 @@ class FcmPushSenderTest {
     void limitsPreviewOnlyWhenItExceeds120CodePoints(int length) throws Exception {
         String content = "가".repeat(length);
 
-        sender.sendChat("test-fid", 12L, 34L, content);
+        sender.sendChat("test-fid", 56L, 12L, 34L, content);
 
         assertThat(data(sentMessage()).get("body"))
                 .isEqualTo(length <= 120 ? content : "가".repeat(120) + "…");
@@ -60,7 +61,7 @@ class FcmPushSenderTest {
 
     @Test
     void truncationPreservesEmojiAtPreviewBoundary() throws Exception {
-        sender.sendChat("test-fid", 12L, 34L, "가".repeat(119) + "😀끝");
+        sender.sendChat("test-fid", 56L, 12L, 34L, "가".repeat(119) + "😀끝");
 
         assertThat(data(sentMessage()).get("body"))
                 .isEqualTo("가".repeat(119) + "😀…");
@@ -83,7 +84,7 @@ class FcmPushSenderTest {
         when(failure.getMessagingErrorCode()).thenReturn(code);
         when(messaging.send(any(Message.class))).thenThrow(failure);
 
-        assertThat(sender.sendChat("test-fid", 12L, 34L, "hello"))
+        assertThat(sender.sendChat("test-fid", 56L, 12L, 34L, "hello"))
                 .isEqualTo(expected);
         verify(messaging, times(1)).send(any(Message.class));
     }
@@ -93,7 +94,7 @@ class FcmPushSenderTest {
         FirebaseMessagingException failure = mock(FirebaseMessagingException.class);
         when(messaging.send(any(Message.class))).thenThrow(failure);
 
-        assertThat(sender.sendChat("test-fid", 12L, 34L, "hello"))
+        assertThat(sender.sendChat("test-fid", 56L, 12L, 34L, "hello"))
                 .isEqualTo(REJECTED);
         verify(messaging, times(1)).send(any(Message.class));
     }
@@ -108,12 +109,18 @@ class FcmPushSenderTest {
     @SuppressWarnings("unchecked")
     void iosMessageHasVisibleApnsAlertSoundAndChatNavigation() throws Exception {
         when(messaging.send(any(Message.class))).thenReturn("test-message-id");
-        assertThat(sender.sendIosChat("ios-fid", 12L, 34L, "안녕하세요", 3L)).isEqualTo(SENT);
+        assertThat(sender.sendIosChat("ios-fid", 56L, 12L, 34L, "안녕하세요", 3L)).isEqualTo(SENT);
         Message message = sentMessage();
         assertThat(ReflectionTestUtils.getField(message, "fid")).isEqualTo("ios-fid");
         assertThat(ReflectionTestUtils.getField(message, "androidConfig")).isNull();
-        assertThat(data(message)).containsEntry("type", "CHAT").containsEntry("roomId", "12")
-                .containsEntry("messageId", "34").containsEntry("body", "안녕하세요");
+        assertThat(data(message)).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "type", "CHAT",
+                "recipientUserId", "56",
+                "roomId", "12",
+                "messageId", "34",
+                "title", "새 채팅 메시지",
+                "body", "안녕하세요"
+        ));
         Object apns = ReflectionTestUtils.getField(message, "apnsConfig");
         assertThat((Map<String, String>) ReflectionTestUtils.getField(apns, "headers"))
                 .containsEntry("apns-push-type", "alert").containsEntry("apns-priority", "10");
@@ -128,7 +135,7 @@ class FcmPushSenderTest {
     @Test
     @SuppressWarnings("unchecked")
     void iosAlertAndDataShareTheSameUnicodeSafePreview() throws Exception {
-        sender.sendIosChat("ios-fid", 12L, 34L, "가".repeat(119) + "😀끝", 1L);
+        sender.sendIosChat("ios-fid", 56L, 12L, 34L, "가".repeat(119) + "😀끝", 1L);
         Message message = sentMessage();
         Object apns = ReflectionTestUtils.getField(message, "apnsConfig");
         Map<String, Object> payload = (Map<String, Object>) ReflectionTestUtils.getField(apns, "payload");
@@ -146,7 +153,7 @@ class FcmPushSenderTest {
         var failure = mock(FirebaseMessagingException.class);
         when(failure.getMessagingErrorCode()).thenReturn(code);
         when(messaging.send(any(Message.class))).thenThrow(failure);
-        assertThat(sender.sendIosChat("ios-fid", 12L, 34L, "hello", 1L)).isEqualTo(expected);
+        assertThat(sender.sendIosChat("ios-fid", 56L, 12L, 34L, "hello", 1L)).isEqualTo(expected);
         verify(messaging, times(1)).send(any(Message.class));
     }
 

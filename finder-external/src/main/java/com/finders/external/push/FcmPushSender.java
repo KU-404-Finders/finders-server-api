@@ -27,15 +27,17 @@ public class FcmPushSender {
 
     public SendResult sendChat(
             String installationId,
+            long recipientUserId,
             Long roomId,
             Long messageId,
             String content
     ) {
-        return sendChat(installationId, roomId, messageId, "새 채팅 메시지", content);
+        return sendChat(installationId, recipientUserId, roomId, messageId, "새 채팅 메시지", content);
     }
 
-    public SendResult sendChat(String installationId, Long roomId, Long messageId, String title, String content) {
-        Message message = chatMessage(installationId, roomId, messageId, title, content)
+    public SendResult sendChat(String installationId, long recipientUserId, Long roomId, Long messageId,
+                               String title, String content) {
+        Message message = chatMessage(installationId, recipientUserId, roomId, messageId, title, content)
                 .setAndroidConfig(
                         AndroidConfig.builder()
                                 .setPriority(AndroidConfig.Priority.HIGH)
@@ -46,14 +48,14 @@ public class FcmPushSender {
         return send(message);
     }
 
-    public SendResult sendIosChat(String installationId, Long roomId, Long messageId, String content,
-                                  long unreadCount) {
-        return sendIosChat(installationId, roomId, messageId, "새 채팅 메시지", content, unreadCount);
+    public SendResult sendIosChat(String installationId, long recipientUserId, Long roomId, Long messageId,
+                                  String content, long unreadCount) {
+        return sendIosChat(installationId, recipientUserId, roomId, messageId, "새 채팅 메시지", content, unreadCount);
     }
 
-    public SendResult sendIosChat(String installationId, Long roomId, Long messageId, String title, String content,
-                                  long unreadCount) {
-        Message message = chatMessage(installationId, roomId, messageId, title, content)
+    public SendResult sendIosChat(String installationId, long recipientUserId, Long roomId, Long messageId,
+                                  String title, String content, long unreadCount) {
+        Message message = chatMessage(installationId, recipientUserId, roomId, messageId, title, content)
                 .setApnsConfig(ApnsConfig.builder()
                         .putHeader("apns-push-type", "alert")
                         .putHeader("apns-priority", "10")
@@ -130,10 +132,12 @@ public class FcmPushSender {
                 .putData("body", preview(content));
     }
 
-    private Message.Builder chatMessage(String installationId, Long roomId, Long messageId, String title, String content) {
+    private Message.Builder chatMessage(String installationId, long recipientUserId, Long roomId, Long messageId,
+                                         String title, String content) {
         return Message.builder()
                 .setFid(installationId)
                 .putData("type", "CHAT")
+                .putData("recipientUserId", Long.toString(recipientUserId))
                 .putData("roomId", roomId.toString())
                 .putData("messageId", messageId.toString())
                 .putData("title", title)

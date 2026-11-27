@@ -596,7 +596,7 @@ class NotificationPersistenceTest {
         Event abandoned = store.claimEvent(5, 300).orElseThrow();
         expire("notification_events", abandoned.id());
         var sender = mock(FcmPushSender.class);
-        when(sender.sendChat(anyString(), anyLong(), anyLong(), anyString(), anyString())).thenReturn(FcmPushSender.SendResult.SENT);
+        when(sender.sendChat(anyString(), anyLong(), anyLong(), anyLong(), anyString(), anyString())).thenReturn(FcmPushSender.SendResult.SENT);
         var restarted = new NotificationWorker(store, messages, targets, blocks, () -> sender,
                 new NotificationWorker.Options(20, 300, 5, 3), settings, (user, room) -> false);
         restarted.processEvents();
@@ -605,7 +605,7 @@ class NotificationPersistenceTest {
         restarted.processDeliveries();
         assertThat(state("notification_deliveries", inFlight.id())).isEqualTo("SENT");
         assertThat(count("notifications")).isEqualTo(1);
-        verify(sender).sendChat("test-fid", roomId, inFlight.messageId(), "A · 이전 채팅", "hello");
+        verify(sender).sendChat("test-fid", recipientId, roomId, inFlight.messageId(), "A · 이전 채팅", "hello");
     }
 
     @Test void staleDeliveryCannotAcknowledgeOrDeleteDeviceAndReregistrationSurvives() {
