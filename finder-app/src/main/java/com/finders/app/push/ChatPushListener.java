@@ -56,10 +56,10 @@ public class ChatPushListener {
         if (!targets.isCurrent(target)) return;
 
         var result = switch (target.platform()) {
-            case ANDROID -> sender.sendChat(target.installationId(), event.roomId(),
-                    event.messageId(), event.content());
-            case IOS -> sender.sendIosChat(target.installationId(), event.roomId(),
-                    event.messageId(), event.content(), event.recipientUnreadCount());
+            case ANDROID -> sender.sendChat(target.installationId(), event.recipientId(),
+                    event.roomId(), event.messageId(), event.content());
+            case IOS -> sender.sendIosChat(target.installationId(), event.recipientId(),
+                    event.roomId(), event.messageId(), event.content(), event.recipientUnreadCount());
         };
         switch (result) {
             case SENT -> { }

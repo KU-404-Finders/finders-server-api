@@ -35,9 +35,10 @@ iOS는 `messaging(_:didReceiveRegistration:)` 콜백 값을 사용한다.
 Android payload는 `notification` 없는 data 메시지이며 다음 값을 문자열로 보낸다.
 
 ```json
-{"type":"CHAT","roomId":"123","messageId":"456","title":"새 채팅 메시지","body":"메시지 미리보기"}
+{"type":"CHAT","recipientUserId":"42","roomId":"123","messageId":"456","title":"새 채팅 메시지","body":"메시지 미리보기"}
 ```
 
+`recipientUserId`는 이 채팅 알림의 수신자 사용자 ID다.
 본문은 최대 120 코드 포인트와 생략 기호이며 이모지의 서로게이트 쌍을 자르지 않는다.
 우선순위는 HIGH다. Firebase 요청 수락은 기기 표시 완료를 뜻하지 않는다.
 앱은 권한 요청, 로그인 상태 확인, 표시와 클릭 후 채팅방 이동을 담당한다.
@@ -45,7 +46,7 @@ Android의 `SERVER_SYNC_ENABLED` 활성화 및 같은 서버/Firebase 프로젝�
 
 ### iOS 팀 연동
 
-iOS에도 동일한 data 필드(`type`, `roomId`, `messageId`, `title`, `body`)를 전달하고,
+iOS에도 동일한 data 필드(`type`, `recipientUserId`, `roomId`, `messageId`, `title`, `body`)를 전달하고,
 추가로 APNs `aps.alert.title/body`, `aps.sound=default`, `apns-push-type=alert`, `apns-priority=10`을 지정한다.
 백그라운드의 표시용 알림이며 silent/background-only push가 아니다. `aps.badge`에는 받는 사람의 전체
 미읽음 메시지 수(`ChatMessageRepository.countUnreadForUser`)를 넣어 앱 아이콘 배지로 쓴다.

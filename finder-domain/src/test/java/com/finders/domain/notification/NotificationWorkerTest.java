@@ -77,16 +77,16 @@ class NotificationWorkerTest {
     void platformSpecificDeliveryPersistsSuccess(PushPlatform platform) {
         Delivery job = job(platform);
         queue(job);
-        when(sender.sendChat(anyString(), anyLong(), anyLong(), anyString(), anyString())).thenReturn(FcmPushSender.SendResult.SENT);
-        when(sender.sendIosChat(anyString(), anyLong(), anyLong(), anyString(), anyString(), anyLong())).thenReturn(FcmPushSender.SendResult.SENT);
+        when(sender.sendChat(anyString(), anyLong(), anyLong(), anyLong(), anyString(), anyString())).thenReturn(FcmPushSender.SendResult.SENT);
+        when(sender.sendIosChat(anyString(), anyLong(), anyLong(), anyLong(), anyString(), anyString(), anyLong())).thenReturn(FcmPushSender.SendResult.SENT);
         when(messages.countUnreadForUser(job.recipientId())).thenReturn(7L);
         worker.processDeliveries();
         if (platform == PushPlatform.ANDROID) {
-            verify(sender).sendChat("test-fid", 10L, 20L, "새 채팅 메시지", "hello");
-            verify(sender, never()).sendIosChat(anyString(), anyLong(), anyLong(), anyString(), anyString(), anyLong());
+            verify(sender).sendChat("test-fid", job.recipientId(), 10L, 20L, "새 채팅 메시지", "hello");
+            verify(sender, never()).sendIosChat(anyString(), anyLong(), anyLong(), anyLong(), anyString(), anyString(), anyLong());
         } else {
-            verify(sender).sendIosChat("test-fid", 10L, 20L, "새 채팅 메시지", "hello", 7L);
-            verify(sender, never()).sendChat(anyString(), anyLong(), anyLong(), anyString(), anyString());
+            verify(sender).sendIosChat("test-fid", job.recipientId(), 10L, 20L, "새 채팅 메시지", "hello", 7L);
+            verify(sender, never()).sendChat(anyString(), anyLong(), anyLong(), anyLong(), anyString(), anyString());
         }
         verify(store).finishDelivery(job, Outcome.SENT);
     }
@@ -121,11 +121,11 @@ class NotificationWorkerTest {
     void recordsEachFirebaseOutcome(FcmPushSender.SendResult result) {
         Delivery job = job(PushPlatform.ANDROID);
         queue(job);
-        when(sender.sendChat(anyString(), anyLong(), anyLong(), anyString(), anyString())).thenReturn(result);
+        when(sender.sendChat(anyString(), anyLong(), anyLong(), anyLong(), anyString(), anyString())).thenReturn(result);
         worker.processDeliveries();
         if (result == FcmPushSender.SendResult.RETRYABLE_FAILURE) verify(store).failDelivery(job, 3);
         else verify(store).finishDelivery(job, Outcome.valueOf(result.name()));
-        verify(sender, times(1)).sendChat(anyString(), anyLong(), anyLong(), anyString(), anyString());
+        verify(sender, times(1)).sendChat(anyString(), anyLong(), anyLong(), anyLong(), anyString(), anyString());
     }
 
     @Test void exceptionOnOneDeviceDoesNotStopOtherDevices() {
@@ -134,8 +134,8 @@ class NotificationWorkerTest {
         when(store.claimDelivery(3, 300)).thenReturn(Optional.of(first), Optional.of(second));
         when(targets.isCurrent(any())).thenReturn(true);
         when(store.authorizeChatDelivery(any())).thenReturn(true);
-        when(sender.sendChat(anyString(), anyLong(), anyLong(), anyString(), anyString())).thenThrow(new IllegalStateException("test"));
-        when(sender.sendIosChat(anyString(), anyLong(), anyLong(), anyString(), anyString(), anyLong())).thenReturn(FcmPushSender.SendResult.SENT);
+        when(sender.sendChat(anyString(), anyLong(), anyLong(), anyLong(), anyString(), anyString())).thenThrow(new IllegalStateException("test"));
+        when(sender.sendIosChat(anyString(), anyLong(), anyLong(), anyLong(), anyString(), anyString(), anyLong())).thenReturn(FcmPushSender.SendResult.SENT);
         worker.processDeliveries();
         verify(store).failDelivery(first, 3);
         verify(store).finishDelivery(second, Outcome.SENT);

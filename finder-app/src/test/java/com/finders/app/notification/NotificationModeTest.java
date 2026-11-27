@@ -107,7 +107,7 @@ class NotificationModeTest {
             when(store.claimDelivery(3, 300)).thenReturn(Optional.of(job), Optional.empty());
             when(targets.isCurrent(job.target())).thenReturn(true);
             when(store.authorizeChatDelivery(job)).thenReturn(true);
-            when(sender.sendChat(anyString(), anyLong(), anyLong(), anyString(), anyString())).thenAnswer(invocation -> {
+            when(sender.sendChat(anyString(), anyLong(), anyLong(), anyLong(), anyString(), anyString())).thenAnswer(invocation -> {
                 assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
                 return FcmPushSender.SendResult.SENT;
             });
@@ -117,7 +117,7 @@ class NotificationModeTest {
                 context.getBean(NotificationWorker.class).processDeliveries();
                 assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
             });
-            verify(sender).sendChat("test-fid", 10L, 20L, "title", "body");
+            verify(sender).sendChat("test-fid", 2L, 10L, 20L, "title", "body");
         }
     }
 }

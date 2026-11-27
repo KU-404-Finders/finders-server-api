@@ -63,7 +63,7 @@ class ChatPushListenerTest {
         times.clear();
         when(targets.forUser(2L)).thenReturn(List.of(target));
         when(targets.isCurrent(target)).thenReturn(true);
-        when(sender.sendChat(anyString(), anyLong(), anyLong(), anyString())).thenReturn(SENT);
+        when(sender.sendChat(anyString(), anyLong(), anyLong(), anyLong(), anyString())).thenReturn(SENT);
         when(scheduler.schedule(any(Runnable.class), any(Instant.class))).thenAnswer(invocation -> {
             jobs.add(invocation.getArgument(0));
             times.add(invocation.getArgument(1));
@@ -83,7 +83,7 @@ class ChatPushListenerTest {
         verifyNoInteractions(sender);
         next();
         next();
-        verify(sender).sendChat("test-fid", 20L, 10L, "hello");
+        verify(sender).sendChat("test-fid", 2L, 20L, 10L, "hello");
     }
 
     @Test void rollbackAndEventsOutsideTransactionDoNotSchedule() {
@@ -99,23 +99,23 @@ class ChatPushListenerTest {
         var second = new PushTargets.Target(4L, 2L, "second", target.updatedAt(), com.finders.domain.push.domain.PushPlatform.ANDROID);
         when(targets.forUser(2L)).thenReturn(List.of(target, second));
         when(targets.isCurrent(second)).thenReturn(true);
-        when(sender.sendChat(eq("test-fid"), anyLong(), anyLong(), anyString()))
+        when(sender.sendChat(eq("test-fid"), anyLong(), anyLong(), anyLong(), anyString()))
                 .thenThrow(new IllegalStateException("simulated"));
         start();
         next();
         next();
-        verify(sender).sendChat("second", 20L, 10L, "hello");
+        verify(sender).sendChat("second", 2L, 20L, 10L, "hello");
     }
 
     @Test void unregisteredDeviceUsesConditionalCleanup() {
-        when(sender.sendChat(anyString(), anyLong(), anyLong(), anyString())).thenReturn(UNREGISTERED);
+        when(sender.sendChat(anyString(), anyLong(), anyLong(), anyLong(), anyString())).thenReturn(UNREGISTERED);
         start(); next();
         verify(targets).removeUnregistered(target);
         assertThat(jobs).isEmpty();
     }
 
     @Test void transientFailuresUseDelayedRetriesAndStopAtThreeAttempts() {
-        when(sender.sendChat(anyString(), anyLong(), anyLong(), anyString())).thenReturn(RETRYABLE_FAILURE);
+        when(sender.sendChat(anyString(), anyLong(), anyLong(), anyLong(), anyString())).thenReturn(RETRYABLE_FAILURE);
         start();
         Instant before = Instant.now();
         next();
@@ -124,21 +124,21 @@ class ChatPushListenerTest {
         next();
         assertThat(times.getLast()).isAfterOrEqualTo(before.plusSeconds(120));
         next();
-        verify(sender, times(3)).sendChat("test-fid", 20L, 10L, "hello");
+        verify(sender, times(3)).sendChat("test-fid", 2L, 20L, 10L, "hello");
         assertThat(jobs).isEmpty();
     }
 
     @Test void changedRegistrationCancelsPendingRetry() {
-        when(sender.sendChat(anyString(), anyLong(), anyLong(), anyString())).thenReturn(RETRYABLE_FAILURE);
+        when(sender.sendChat(anyString(), anyLong(), anyLong(), anyLong(), anyString())).thenReturn(RETRYABLE_FAILURE);
         start(); next();
         when(targets.isCurrent(target)).thenReturn(false);
         next();
-        verify(sender, times(1)).sendChat(anyString(), anyLong(), anyLong(), anyString());
+        verify(sender, times(1)).sendChat(anyString(), anyLong(), anyLong(), anyLong(), anyString());
         verify(targets, never()).removeUnregistered(any());
     }
 
     @Test void permanentFailureDoesNotRetryOrDelete() {
-        when(sender.sendChat(anyString(), anyLong(), anyLong(), anyString())).thenReturn(REJECTED);
+        when(sender.sendChat(anyString(), anyLong(), anyLong(), anyLong(), anyString())).thenReturn(REJECTED);
         start(); next();
         verify(targets, never()).removeUnregistered(any());
         assertThat(jobs).isEmpty();
@@ -168,7 +168,7 @@ class ChatPushListenerTest {
         var started = new java.util.concurrent.CountDownLatch(1);
         var release = new java.util.concurrent.CountDownLatch(1);
         var worker = new java.util.concurrent.atomic.AtomicReference<Thread>();
-        when(sender.sendChat(anyString(), anyLong(), anyLong(), anyString())).thenAnswer(invocation -> {
+        when(sender.sendChat(anyString(), anyLong(), anyLong(), anyLong(), anyString())).thenAnswer(invocation -> {
             worker.set(Thread.currentThread());
             started.countDown();
             release.await(5, java.util.concurrent.TimeUnit.SECONDS);
@@ -210,12 +210,12 @@ class ChatPushListenerTest {
     }
 
     @Test void blockingDuringRetryDelayCancelsRetry() {
-        when(sender.sendChat(anyString(), anyLong(), anyLong(), anyString())).thenReturn(RETRYABLE_FAILURE);
+        when(sender.sendChat(anyString(), anyLong(), anyLong(), anyLong(), anyString())).thenReturn(RETRYABLE_FAILURE);
         start(); next();
         doThrow(new org.springframework.security.access.AccessDeniedException("blocked"))
                 .when(blocks).requireCommunicationAllowed(1L, 2L);
         next();
-        verify(sender, times(1)).sendChat(anyString(), anyLong(), anyLong(), anyString());
+        verify(sender, times(1)).sendChat(anyString(), anyLong(), anyLong(), anyLong(), anyString());
         assertThat(jobs).isEmpty();
     }
 
@@ -224,10 +224,10 @@ class ChatPushListenerTest {
                 com.finders.domain.push.domain.PushPlatform.IOS);
         when(targets.forUser(2L)).thenReturn(List.of(target, ios));
         when(targets.isCurrent(ios)).thenReturn(true);
-        when(sender.sendIosChat("ios-fid", 20L, 10L, "hello", 5L)).thenReturn(SENT);
+        when(sender.sendIosChat("ios-fid", 2L, 20L, 10L, "hello", 5L)).thenReturn(SENT);
         start(); next(); next();
-        verify(sender).sendChat("test-fid", 20L, 10L, "hello");
-        verify(sender).sendIosChat("ios-fid", 20L, 10L, "hello", 5L);
+        verify(sender).sendChat("test-fid", 2L, 20L, 10L, "hello");
+        verify(sender).sendIosChat("ios-fid", 2L, 20L, 10L, "hello", 5L);
     }
 
     @Test void iosRetryUsesIosSenderAndCleansUpOnlyItsTarget() {
@@ -235,11 +235,11 @@ class ChatPushListenerTest {
                 com.finders.domain.push.domain.PushPlatform.IOS);
         when(targets.forUser(2L)).thenReturn(List.of(ios));
         when(targets.isCurrent(ios)).thenReturn(true);
-        when(sender.sendIosChat("ios-fid", 20L, 10L, "hello", 5L))
+        when(sender.sendIosChat("ios-fid", 2L, 20L, 10L, "hello", 5L))
                 .thenReturn(RETRYABLE_FAILURE, UNREGISTERED);
         start(); next(); next();
-        verify(sender, times(2)).sendIosChat("ios-fid", 20L, 10L, "hello", 5L);
-        verify(sender, never()).sendChat(anyString(), anyLong(), anyLong(), anyString());
+        verify(sender, times(2)).sendIosChat("ios-fid", 2L, 20L, 10L, "hello", 5L);
+        verify(sender, never()).sendChat(anyString(), anyLong(), anyLong(), anyLong(), anyString());
         verify(targets).removeUnregistered(ios);
         assertThat(jobs).isEmpty();
     }
